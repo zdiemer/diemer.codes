@@ -59,7 +59,7 @@ const jsonLd = {
         <p>
           Scroll to fly across San Francisco under its real sky: the sun where it is now, and fog,
           cloud and rain as the airports and bay sensors report them. The bay runs on today's tides,
-          ebbing and flooding through the Gate, and the planes, trains and buses are live too. Hover to read one, or the ground under the cursor, or explore the map full screen.
+          ebbing and flooding through the Gate, and the planes, trains and buses are live too. Hover to read one, or the ground under the cursor, or explore the map full screen and zoom down to the buses and the water.
         </p>
       </div>
     </section>
@@ -215,7 +215,12 @@ section{min-height:100svh;display:flex;align-items:center;padding-block:100px}
   .scrim{background:linear-gradient(0deg,rgba(var(--sc),.95) 0%,rgba(var(--sc),.72) 40%,rgba(var(--sc),0) 64%)}
   section{align-items:flex-end;padding-bottom:12vh}
   #projects{min-height:100svh}
-  .hud{display:none}
+  .hud{top:calc(env(safe-area-inset-top,0px) + 62px);bottom:auto;left:16px;max-width:calc(100vw - 32px - 172px);font-size:11px;gap:3px 12px;
+    background:rgba(var(--sc),.74);padding:7px 10px;border-radius:12px;transition:opacity .3s}   /* phones: under the nav, beside the explore button */
+  body:not(.explore):not(.atop) .hud{opacity:0;pointer-events:none}   /* over the hero and the full-screen map; out of the way of the sections */
+  .hud>span:nth-child(-n+3),.hud #ex{display:none}
+  .hud>span{white-space:nowrap}
+  .hud button{padding:4px 9px}
   .legend li{grid-template-columns:22px minmax(0,1fr)}.legend li span{grid-column:2}
   .lm.minor{display:none}
 }
