@@ -12,6 +12,7 @@ and fast. Regenerate it only when the sources change.
 | Rail + ferry lines, BART platforms/track/patterns (`transit.json`, `transit.py`) | © OpenStreetMap contributors; BART GTFS |
 | Live: BART trains (`/bart.pb`, keyless) and other agencies' vehicles (`/transit.pb`, needs `transit.key511`) | BART GTFS-realtime; 511.org open data |
 | Every street, motorway to residential, city and region (`streets.gz`, `streets.py`) | © OpenStreetMap contributors |
+| Alcatraz (federal land, not in DataSF), Treasure Island's new towers, the Bay Bridge east-span decks (`islands.json`, `islands.py`) | © OpenStreetMap contributors via Overpass |
 | Rest of the Bay Area (`region.json`, `region.py`): 120 m terrain + bathymetry, buildings ≥ 8 m | Terrarium z11 (`fetch_tiles11.py`); © OpenStreetMap contributors |
 | Flight routes by callsign, one file per airline, Americas + Pacific rim (`routes/`, `routes.py`) | [Virtual Radar Server standing data](https://github.com/vradarserver/standing-data) (CC0, crowd-sourced) |
 | Live aircraft (not stored; nginx proxies `/flights.json`) | [adsb.fi](https://adsb.fi) open data, personal non-commercial use |
@@ -27,9 +28,11 @@ python3 -m venv venv && ./venv/bin/pip install numpy pillow shapely
 <repo>/tools/topo/fetch.sh
 cp <repo>/tools/topo/*.py . && ./venv/bin/python fetch_tiles.py && ./venv/bin/python process2.py
 cp sfdata2.json <repo>/public/topo/sfdata.json
+# islands.py's Overpass queries are in its docstring; rerun it after sfdata.json changes (it names DataSF indices)
+python3 <repo>/tools/topo/islands.py alcatraz.json baybridge.json ti.json <repo>/public/topo/sfdata.json > <repo>/public/topo/islands.json
 ./venv/bin/python <repo>/tools/topo/og.py <repo>/public/topo/sfdata.json <repo>/public/og.png Sora.ttf
 ```
 
 `process2.py` reuses the DEM half of `process.py`. The landmark models (Salesforce, Sutro, Transamerica, Coit, Ferry
-Building, both bridges) are not in the data: OSM's parts render badly, so `src/scripts/topo.js` builds them from
+Building, the Golden Gate and Bay Bridge towers, cables and decks) are not in the data: OSM's parts render badly, so `src/scripts/topo.js` builds them from
 published dimensions and drops the OSM/LiDAR geometry they replace.
