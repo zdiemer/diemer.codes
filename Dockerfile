@@ -43,6 +43,7 @@ RUN set -eux; \
     test -s dist/fonts/Sora-Variable.woff2; \
     test -s dist/fonts/JetBrainsMono-Medium.woff2; \
     test "$(stat -c %s dist/topo/sfdata.json)" -gt 4000000; \
+    grep -qr "flights.json" dist/_astro/; \
     test -s dist/rss.xml; \
     test -s dist/sitemap-index.xml; \
     test -s dist/robots.txt; \

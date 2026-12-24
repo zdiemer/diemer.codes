@@ -231,7 +231,8 @@ const CARS=[...Array(coarse?500:1500)].map(()=>{const l=pickLane();return{l,s:rn
 const FERRY=[["Sausalito - San Francisco Pier 41",[-3310,-9558,-3309,-9541,-3301,-9522,-3286,-9506,-440,-7143,351,-6395,746,-6020,1932,-4897,2186,-4661,2276,-4549,2308,-4512,2337,-4472,2423,-4379,2425,-4374,2425,-4370,2422,-4366]],["Alcatraz - Pier 33 Alcatraz Landing",[3156,-4103,3165,-4105,3173,-4111,3187,-4130,3209,-4176,3220,-4227,3223,-4264,3221,-4302,3219,-4338,3212,-4375,3203,-4407,3182,-4454,3140,-4531,3093,-4603,3037,-4677,2878,-4856,1949,-6063,1866,-6179,1797,-6242,1732,-6282,1711,-6291,1702,-6291,1693,-6290,1690,-6289]],["Larkspur - San Francisco Ferry Building",[-6024,-19394,-6019,-19398,-6014,-19401,-6006,-19401,-5999,-19401,-5992,-19398,-5929,-19316,-5861,-19260,-5648,-19166,-5444,-19096,-5198,-18963,-5030,-18760,-4981,-18724,-4695,-18632,-4453,-18476,-4339,-18449,-4085,-18505,-3810,-18483,-3590,-18435,-3353,-18365,-2945,-18194,-2442,-17876,-1880,-17315,1933,-12521,1992,-12443,2041,-12366,2061,-12316,2075,-12265,3956,-5850,3971,-5777,3987,-5713,4534,-3958,4542,-3919,4539,-3882,4478,-3474,4464,-3421,4445,-3369,4196,-2966,4178,-2952,4155,-2950,4133,-2959,4126,-2977]],["Angel Island - San Francisco Ferry Building",[414,-10955,394,-10958,381,-10959,367,-10960,284,-10977,264,-11002,244,-11041,245,-11082,256,-11126,312,-11208,436,-11376,661,-11513,927,-11552,1256,-11525,1516,-11474,1809,-11346,2093,-11086,2421,-10747,2557,-10502,2603,-10424,3943,-5848,3952,-5741,3965,-5706,4510,-3952,4517,-3916,4516,-3882,4456,-3485,4448,-3435,4440,-3415,4179,-2980,4168,-2969,4154,-2967,4139,-2967,4126,-2977]],["Tiburon - San Francisco Ferry Building",[-1361,-11403,-1366,-11399,-1366,-11397,-1366,-11394,-1364,-11392,-1354,-11385,-1298,-11349,-1269,-11316,-1250,-11276,-1224,-11213,-961,-10106,-946,-10041,-924,-9979,-454,-8850,-390,-8697,-303,-8538,-205,-8400,-99,-8276,55,-8165,3858,-5855,3897,-5824,3931,-5789,3960,-5750,3981,-5711,4522,-3956,4529,-3919,4529,-3882,4465,-3476,4451,-3424,4426,-3378,4183,-2976,4169,-2965,4154,-2962,4138,-2964,4126,-2977]],["Sausalito - San Francisco Ferry Building",[-3310,-9558,-3302,-9542,-3288,-9528,-3268,-9518,-29,-8201,52,-8160,3855,-5851,3893,-5821,3927,-5786,3956,-5747,3976,-5709,4528,-3957,4534,-3919,4534,-3882,4472,-3474,4459,-3421,4438,-3371,4192,-2970,4175,-2956,4155,-2954,4135,-2960,4126,-2977]],["Vallejo - San Francisco Ferry Building",[15576,-36622,15560,-36623,15544,-36620,15529,-36615,15507,-36601,15480,-36567,15465,-36516,15461,-36471,15484,-36411,15546,-36319,15657,-36176,16035,-35756,16413,-35201,17204,-34087,17293,-33899,17306,-33691,17242,-33493,17108,-33332,16925,-33231,14278,-32155,10039,-31341,9373,-31070,5945,-28926,5279,-28375,-75,-21729,-253,-21396,-331,-21028,-301,-20652,-87,-20176,962,-18685,1148,-18217,2070,-12263,3950,-5849,3957,-5775,3970,-5707,4516,-3953,4523,-3918,4522,-3882,4460,-3477,4434,-3315,4403,-3210,4306,-2852,4304,-2846,4300,-2837,4298,-2833,4288,-2823,4272,-2810,4270,-2807,4269,-2804,4269,-2800]],["Richmond - San Francisco Ferry Building",[4269,-2800,4270,-2804,4272,-2807,4303,-2829,4308,-2834,4312,-2843,4484,-3473,4545,-3882,4548,-3920,4540,-3960,3992,-5716,3976,-5779,3962,-5851,2081,-12266,2072,-12318,2073,-12375,2086,-12431,3413,-14712,3492,-14867,3609,-14996,3756,-15091,3923,-15143,4097,-15151,6656,-14740,6708,-14737,6821,-14755,6921,-14806,7001,-14884,7054,-14982,7075,-15092,7091,-15431]],["San Francisco Pier 41 - San Francisco Ferry Building",[4300,-2760,4299,-2773,4301,-2785,4305,-2796,4311,-2816,4451,-3329,4455,-3348,4456,-3373,4441,-3429,4421,-3473,4204,-3909,4031,-4093,3869,-4259,3710,-4398,3571,-4510,3397,-4643,3257,-4737,3040,-4832,2762,-4876,2715,-4881,2666,-4883,2601,-4868,2541,-4846,2479,-4818,2421,-4782,2386,-4743,2362,-4703,2342,-4653,2338,-4623,2339,-4600,2342,-4560,2358,-4502,2369,-4483,2447,-4404,2452,-4398,2454,-4390,2450,-4384]],["Alameda Main Street - San Francisco Ferry Building",[4330,-2720,4333,-2731,4338,-2741,4348,-2749,4387,-2763,4423,-2770,4467,-2769,4505,-2760,4973,-2570,5043,-2551,5115,-2540,5185,-2537,5266,-2543,5345,-2556,8448,-3358,8651,-3400,8857,-3398,9029,-3362,11829,-2486,11906,-2479,12702,-2479,12736,-2471,12765,-2454,12790,-2430,12806,-2399,12814,-2344]],["Harbor Bay - San Francisco Ferry Building",[4300,-2760,4301,-2772,4304,-2784,4318,-2798,4344,-2808,4372,-2812,4397,-2811,4425,-2804,4511,-2776,4980,-2587,5277,-2465,5345,-2431,16070,3735,16078,3741]],["Oakland Jack London Square - San Francisco Ferry Building",[4330,-2720,4328,-2731,4334,-2744,4345,-2753,4385,-2769,4423,-2775,4467,-2774,4507,-2765,4975,-2576,5044,-2557,5116,-2546,5183,-2543,5264,-2550,5344,-2563,8446,-3365,8651,-3406,8858,-3404,9030,-3369,11830,-2492,11907,-2486,12702,-2486,12780,-2487,12843,-2490,12872,-2492,12987,-2503,13924,-2676,13970,-2691,14023,-2718,14053,-2726,14074,-2721]],["Alameda Seaplane - San Francisco Ferry Building",[12398,-794,12396,-787,12384,-776,12355,-768,11969,-791,11908,-781,11821,-728,11520,-480,11377,-436,11208,-429,9712,-652,5365,-2473,5108,-2625,4587,-2843,4450,-2864,4393,-2831,4359,-2828,4329,-2817,4312,-2802,4303,-2785,4300,-2773,4300,-2760]],["Treasure Island - San Francisco Ferry Building",[4126,-2977,4136,-2962,4154,-2957,4172,-2960,4188,-2973,4431,-3375,4441,-3389,5847,-5114,5858,-5126,5871,-5129,5883,-5123]]];
 const BOATS=FERRY.map(([n,v],i)=>{const pts=[];for(let k=0;k<v.length;k+=2)pts.push([v[k],v[k+1]]);const before=LANES.length;mkLane(pts,()=>1.2,0);const l=LANES.pop();return{l,s:rnd()*l.len,d:i%2?1:-1,v:38+rnd()*12}});
 const AVL=[[13,15.1,298],[13.1,-15.5,298],[-13.6,-.2,298],[13,15.1,232],[13.1,-15.5,232],[-13.5,-.1,232]].map(([a,b,h])=>[SUTRO[0]+a,SUTRO[1]+b,h]).concat([...GG_S.concat(GG_N).map(q=>[...toXZ(...q),227]),...BAYT.map(q=>[...toXZ(...q),160]),[...toXZ(37.78978,-122.39691),326],[...toXZ(37.79517,-122.40279),260],[...toXZ(37.78955,-122.39545),244]]).map(([x,z,h],i)=>({x,z,y:land(x,z)+h+2,i}));
-const NP=CARS.length+BOATS.length+AVL.length,pArr=new Float32Array(NP*8);
+const FLMAX=120,FLTR=45;   // live aircraft: at most 120 shown, 45 trail samples (90 s) each
+const NP=CARS.length+BOATS.length+AVL.length+FLMAX*2,pArr=new Float32Array(NP*8);
 const pVao=gl.createVertexArray();gl.bindVertexArray(pVao);const pBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,pBuf);gl.bufferData(gl.ARRAY_BUFFER,pArr.byteLength,gl.DYNAMIC_DRAW);
 loc=gl.getAttribLocation(PT.p,'a');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,4,gl.FLOAT,false,32,0);
 loc=gl.getAttribLocation(PT.p,'c');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,4,gl.FLOAT,false,32,16);
@@ -392,6 +393,49 @@ async function buildCity(){
 
 // ---------- frame ----------
 const bnd=[X0,Z0,X1,Z1],GO=toXZ(37.7895,-122.3985),clockEl=document.getElementById('clock');
+// ---------- live aircraft ----------
+// /flights.json is nginx's 5-second cache of adsb.fi's open ADS-B feed around the city (see nginx.conf), so every visitor
+// shares one upstream request. Between polls each plane is dead-reckoned from its ground speed, track and climb rate.
+const FL=new Map(),KT=.514444,FPM=.00508,FT=.3048,airEl=document.getElementById('air');
+const flArr=new Float32Array(FLMAX*(FLTR+1)*8);const flVao=gl.createVertexArray();gl.bindVertexArray(flVao);const flBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,flBuf);gl.bufferData(gl.ARRAY_BUFFER,flArr.byteLength,gl.DYNAMIC_DRAW);
+loc=gl.getAttribLocation(LN.p,'a');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,4,gl.FLOAT,false,0,0);
+const esc=v=>String(v??'').replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
+const titleCase=v=>String(v||'').toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase()).replace(/\s+/g,' ').trim();
+async function pollFlights(){
+  if(document.hidden)return;
+  let d;try{const r=await fetch('/flights.json');if(!r.ok)throw 0;d=await r.json()}catch(e){if(airEl)airEl.textContent='offline';return}
+  const tn=performance.now()/1000,age=d.now?Math.max(0,Math.min(15,Date.now()/1000-d.now/(d.now>1e11?1000:1))):0,seen=new Set();
+  const list=(d.ac||d.aircraft||[]).filter(a=>a.lat!=null&&a.lon!=null&&a.alt_baro!=='ground'&&(a.seen_pos??0)<30&&!/^C/.test(a.category||''));
+  for(const a of list.slice(0,FLMAX)){
+    const[x,z]=toXZ(a.lat,a.lon);
+    // alt_geom is height above the WGS84 ellipsoid; the geoid sits ~32 m below it here, so add that back for height above sea level
+    const y=a.alt_geom!=null?a.alt_geom*FT+32:(+a.alt_baro||0)*FT,trk=(a.track??a.true_heading??0)*Math.PI/180,v=(a.gs||0)*KT;
+    const f={x,y,z,vx:Math.sin(trk)*v,vz:-Math.cos(trk)*v,vy:(a.geom_rate??a.baro_rate??0)*FPM,t0:tn-(a.seen_pos||0)-age,
+      cs:(a.flight||'').trim()||a.r||a.hex,type:a.t||'',desc:titleCase(a.desc),op:titleCase(a.ownOp),reg:a.r||'',ft:Math.round((typeof a.alt_baro==='number'?a.alt_baro:a.alt_geom??0)/25)*25,kt:Math.round(a.gs||0)};
+    seen.add(a.hex);const o=FL.get(a.hex);
+    if(o)Object.assign(o,{fix:f});else FL.set(a.hex,{fix:f,dx:x,dy:y,dz:z,a:0,tr:[],lastTr:0,el:null,sx:-1e4,sy:-1e4,vis:0})}
+  for(const[k,o]of FL)if(!seen.has(k))o.gone=(o.gone||0)+1;else o.gone=0;
+  if(airEl)airEl.textContent=String(seen.size)}
+pollFlights();setInterval(pollFlights,6000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollFlights()});
+function stepFlights(t,dt,put,Nn){
+  let fq=0,n=0;const k=reduce?1:1-Math.exp(-dt*2.2);
+  for(const[h,o]of FL){const f=o.fix,e=Math.min(25,Math.max(0,t-f.t0));
+    const px=f.x+f.vx*e,pz=f.z+f.vz*e,py=Math.max(f.y+f.vy*e,0);
+    if(Math.hypot(px-o.dx,pz-o.dz)>2500){o.dx=px;o.dz=pz;o.dy=py;o.tr=[]}else{o.dx+=(px-o.dx)*k;o.dz+=(pz-o.dz)*k;o.dy+=(py-o.dy)*k}
+    const stale=o.gone>1||t-f.t0>45;o.a+=((stale?0:1)-o.a)*Math.min(1,dt*1.5);
+    if(stale&&o.a<.02){o.el?.remove();FL.delete(h);continue}
+    if(t-o.lastTr>2){o.tr.push([o.dx,o.dy,o.dz]);if(o.tr.length>FLTR)o.tr.shift();o.lastTr=t}
+    const A=o.a,pts=o.tr.concat([[o.dx,o.dy,o.dz]]);
+    for(let i=pts.length-1;i>0&&fq+16<=flArr.length;i--){const u=(pts.length-1-i)/FLTR,al=.5*(1-u)*A;
+      flArr.set([pts[i][0],pts[i][1],pts[i][2],al,pts[i-1][0],pts[i-1][1],pts[i-1][2],al*.92],fq);fq+=8}
+    if(fq+8<=flArr.length){const g=Math.max(0,land(o.dx,o.dz));flArr.set([o.dx,o.dy,o.dz,.2*A,o.dx,g,o.dz,0],fq);fq+=8}
+    put(o.dx,o.dy,o.dz,5.2,1,.93,.72,.95*A);
+    // night: a red beacon on the fuselage and a white strobe, at real-ish rates
+    const ph=(t+(h.charCodeAt(0)+h.charCodeAt(5))*.13)%1.3;
+    if(Nn>.05&&!reduce)ph<.08?put(o.dx,o.dy,o.dz,10,1,1,1,.95*A*Nn):(ph>.6&&ph<.75)&&put(o.dx,o.dy,o.dz,8,1,.12,.08,.9*A*Nn);
+    n++}
+  return fq}
+function planeAt(sx,sy){let best=null,bd=26;for(const o of FL.values()){if(!o.vis)continue;const d=Math.hypot(o.sx-sx,o.sy-sy);if(d<bd){bd=d;best=o}}return best}
 let camS=null,lastOcc=0,on=-1,tod=0,dens=.6,lastBg='',pf=0;
 function frame(now){
   const t=now/1000,dt=Math.min(.05,pf?(now-pf)/1000:.016);pf=now;EX+=(exT-EX)*.08;
@@ -425,7 +469,10 @@ function frame(now){
         hit=[eye[0]+dir[0]*b,eye[2]+dir[2]*b];found=true;break}
       prev=s;s+=Math.max(6,s*.004)}
     pres+=((found?1:0)-pres)*.12;
-    if(found&&!coarse){const[la,lo]=toLL(...hit),g=elev(...hit),r=surf(...hit)-Math.max(0,g);
+    const hp=coarse?null:planeAt(ms.sx,ms.sy);
+    if(hp){const f=hp.fix;rl.innerHTML=`<b>${esc(f.cs)}</b>${f.type?` · ${esc(f.type)}`:''}<br>${f.desc?esc(f.desc)+'<br>':''}${f.op?esc(f.op)+'<br>':''}${f.ft.toLocaleString('en-US')} ft · ${f.kt} kt${f.reg&&f.reg!==f.cs?' · '+esc(f.reg):''}`;
+      ring.style.opacity=1;ring.style.transform=`translate(${hp.sx}px,${hp.sy}px)`}
+    else if(found&&!coarse){const[la,lo]=toLL(...hit),g=elev(...hit),r=surf(...hit)-Math.max(0,g);
       rl.innerHTML=`${la.toFixed(4)}° N · ${(-lo).toFixed(4)}° W<br>${g<0?'depth '+Math.round(-g)+' m':'elev '+Math.round(g)+' m'}${r>2?' · roof +'+Math.round(r)+' m':''}`;
       ring.style.opacity=1;ring.style.transform=`translate(${ms.sx}px,${ms.sy}px)`}else ring.style.opacity=0;
   }else{pres+=(0-pres)*.08;ring.style.opacity=0}
@@ -457,8 +504,11 @@ function frame(now){
     const[x,y,z]=lanePos(bt.l,bt.s);put(x,y+3,z,4.2,1,.97,.9,.95);
     for(let k=0;k<WK;k++){const a=lanePos(bt.l,bt.s-bt.d*k*22),b=lanePos(bt.l,bt.s-bt.d*(k+1)*22),al=.55*(1-k/WK);wArr.set([a[0],1,a[2],al,b[0],1,b[2],al*.8],wq);wq+=8}}
   for(const L of AVL){const bl=(t*.75+L.i*.37)%1<.5?1:.15;put(L.x,L.y,L.z,3.4,1,.16,.1,(.25+.75*Nn)*bl*(reduce?1:1))}
+  const flq=stepFlights(t,dt,put,Nn);
   gl.bindVertexArray(wVao);gl.bindBuffer(gl.ARRAY_BUFFER,wBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,wArr);
   gl.uniform3f(LN.U.col,.95,.99,.98);gl.uniform1f(LN.U.am,1);gl.drawArrays(gl.LINES,0,wq/4);
+  if(flq){gl.bindVertexArray(flVao);gl.bindBuffer(gl.ARRAY_BUFFER,flBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,flArr,0,flq);
+    gl.uniform3f(LN.U.col,1,.86,.5);gl.uniform1f(LN.U.am,1+.4*Nn);gl.drawArrays(gl.LINES,0,flq/4)}
   gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.useProgram(PT.p);setC(PT.U);gl.uniform1f(PT.U.ps,dpr);gl.bindVertexArray(pVao);gl.bindBuffer(gl.ARRAY_BUFFER,pBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,pArr);gl.drawArrays(gl.POINTS,0,q);
   // fog, drawn last so it veils what sits inside it
   gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
@@ -480,6 +530,17 @@ function frame(now){
     if(vis){L.el.style.transform=`translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px)`}
     const show=vis&&(bVao||L.area)?1:0;if(show!==L.vis){L.el.style.opacity=show;L.vis=show}
     const hot=L.hot===sec;if(hot!==L.h_){L.el.classList.toggle('hot',hot);L.h_=hot}}
+  // aircraft callsigns: the nearest dozen or so on screen
+  {const cand=[];for(const o of FL.values()){const y=o.dy*EX,c=[PV[0]*o.dx+PV[4]*y+PV[8]*o.dz+PV[12],PV[1]*o.dx+PV[5]*y+PV[9]*o.dz+PV[13],PV[3]*o.dx+PV[7]*y+PV[11]*o.dz+PV[15]];
+      o.vis=0;if(c[2]<=0)continue;const sx=(c[0]/c[2]*.5+.5)*W,sy=(-c[1]/c[2]*.5+.5)*Hh;
+      if(sx<0||sx>W||sy<0||sy>Hh||o.dx<X0||o.dx>X1||o.dz<Z0||o.dz>Z1)continue;o.sx=sx;o.sy=sy;o.vis=1;cand.push([c[2],o])}
+    cand.sort((a,b)=>a[0]-b[0]);const keep=new Set(cand.slice(0,coarse?6:14).map(c=>c[1]));
+    for(const o of FL.values()){const sh=keep.has(o)&&o.a>.3;
+      if(sh&&!o.el){o.el=document.createElement('div');o.el.className='fl';labEl.appendChild(o.el)}
+      if(!o.el)continue;
+      if(sh){const tx=`${o.fix.cs}<small>${o.fix.ft>=18000?'FL'+Math.round(o.fix.ft/100):o.fix.ft.toLocaleString('en-US')+' ft'}</small>`;
+        if(tx!==o.lt){o.el.innerHTML=tx.replace(/^[^<]*/,m=>esc(m));o.lt=tx}o.el.style.transform=`translate(${o.sx.toFixed(1)}px,${o.sy.toFixed(1)}px)`}
+      if((sh?1:0)!==o.lv){o.el.style.opacity=sh?1:0;o.lv=sh?1:0}}}
   // hud
   const[la,lo]=toLL(camS.tx,camS.tz);hudLL.textContent=`${la.toFixed(4)}° N · ${(-lo).toFixed(4)}° W`;hudAlt.textContent=(eye[1]/1000).toFixed(1)+' km';
   {const m=Math.round(15.5*60+tod*345);clockEl.textContent=`${m/60|0}:${String(m%60).padStart(2,'0')}`}
