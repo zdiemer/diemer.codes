@@ -21,3 +21,6 @@ overpass bridges.json "[out:json][timeout:90];way[\"bridge\"][\"name\"~\"Golden 
 overpass bridges2.json '[out:json][timeout:90];(way["bridge:name"~"Bay Bridge|Golden Gate"](37.78,-122.50,37.84,-122.34);nwr["man_made"~"tower|bridge|pier"](37.805,-122.485,37.835,-122.47);nwr["man_made"~"tower|bridge"](37.78,-122.40,37.83,-122.34););out geom tags;'
 # reference only: landmark positions and ferry routes are baked into src/scripts/topo.js
 overpass ferry.json '[out:json][timeout:90];way["route"="ferry"](37.70,-122.53,37.84,-122.35);out geom tags;'
+# beyond the terrain tile: shoreline and airport runways for the chart layer (python chart.py coast.json runways.json chart.json)
+overpass coast.json '[out:json][timeout:150];way["natural"="coastline"](37.52,-122.56,37.90,-122.12);out geom;'
+overpass runways.json '[out:json][timeout:90];(way["aeroway"="runway"](37.59,-122.41,37.64,-122.35);way["aeroway"="runway"](37.69,-122.25,37.74,-122.19););out geom tags;'

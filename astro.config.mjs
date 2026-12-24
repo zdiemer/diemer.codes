@@ -12,7 +12,7 @@ export default defineConfig({
         '/flights.json': {
           target: 'https://opendata.adsb.fi',
           changeOrigin: true,
-          rewrite: () => '/api/v3/lat/37.77/lon/-122.44/dist/12',
+          rewrite: () => '/api/v3/lat/37.77/lon/-122.44/dist/20',
         },
       },
     },

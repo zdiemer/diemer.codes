@@ -8,6 +8,8 @@ and fast. Regenerate it only when the sources change.
 | Elevation, bay bathymetry | [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Terrarium z14: USGS 3DEP, NOAA) |
 | ~165k buildings | [DataSF building footprints](https://data.sfgov.org/d/ynuv-fyni) with 2010 LiDAR heights |
 | Towers newer than 2010, bridges, roads | © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors via Overpass |
+| Shoreline + SFO/OAK runways past the tile (`chart.json`, `chart.py`) | © OpenStreetMap contributors via Overpass |
+| Live aircraft (not stored; nginx proxies `/flights.json`) | [adsb.fi](https://adsb.fi) open data, personal non-commercial use |
 
 Grid: 24 m cells, 661 × 648, local metres around 37.77 N, 122.44 W (x east, z south). Buildings are packed as
 per-vertex int16 deltas split into byte planes, then gzip + base64; the browser undoes it with `DecompressionStream`.
