@@ -119,6 +119,21 @@ void main(){wp=vec3(a.x,a.y*EX,a.z);gl_Position=PV*vec4(wp+(cam-wp)*.002,1.);gl_
 precision highp float;in vec4 col;in vec3 wp;in float ne;out vec4 o;${COMMON}
 void main(){vec2 d=gl_PointCoord*2.-1.;float r=dot(d,d);if(r>1.)discard;float f=smoothstep(fogR.x,fogR.y,distance(wp,cam));o=vec4(col.rgb,col.a*(1.-r)*(1.-f*.8)*max(ne,edgeA(wp.xz)));}`,
 ['PV','cam','bg','fogR','bnd','hit','clk','foc','tod','tim','EX','ps']);
+// aircraft: a low-poly airliner, instanced. p = model vertex (length 1, nose +z); ia = x, y(m), z, scale; ib = heading, pitch, roll, alpha
+const PL=prog(`#version 300 es
+in vec3 p;in vec4 ia;in vec4 ib;uniform mat4 PV;uniform float EX;out vec3 wp;out float al;
+void main(){float h=ib.x,pi=ib.y,ro=ib.z;al=ib.w;vec3 q=p;
+  q=vec3(q.x*cos(ro)+q.y*sin(ro),-q.x*sin(ro)+q.y*cos(ro),q.z);            // bank: right wing down for a right turn
+  q=vec3(q.x,q.y*cos(pi)+q.z*sin(pi),-q.y*sin(pi)+q.z*cos(pi));            // pitch: nose up when climbing
+  vec3 w=vec3(q.x*cos(h)+q.z*sin(h),q.y,q.x*sin(h)-q.z*cos(h));             // heading: +z to the track (x east, z south)
+  wp=vec3(ia.x,ia.y*EX,ia.z)+w*ia.w;gl_Position=PV*vec4(wp,1.);}`,
+`#version 300 es
+precision highp float;in vec3 wp;in float al;out vec4 o;${COMMON}
+void main(){vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cam-wp)<0.)n=-n;
+  float sh=clamp(dot(n,sunL()),0.,1.),D=dayF(),Nn=nightF();
+  vec3 c=vec3(.95,.96,.95)*(vec3(.42)+.68*sh*D*sunC())*mix(1.,.34,Nn)+vec3(.05,.04,.03)*Nn*step(.5,n.y);
+  o=vec4(fogit(c,wp),al);}`,
+['PV','cam','bg','fogR','bnd','hit','clk','foc','tod','tim','EX']);
 // fog: camera-facing soft puffs, instanced. a = x, y, z, size; b = alpha, seed
 const FG=prog(`#version 300 es
 in vec2 q;in vec4 a;in vec3 b;uniform mat4 PV;uniform vec3 cR,cU;uniform float EX;out vec2 uv;out float al,sd,gy;out vec3 wp;
@@ -236,6 +251,23 @@ const FERRY=[["Sausalito - San Francisco Pier 41",[-3310,-9558,-3309,-9541,-3301
 const BOATS=FERRY.map(([n,v],i)=>{const pts=[];for(let k=0;k<v.length;k+=2)pts.push([v[k],v[k+1]]);const before=LANES.length;mkLane(pts,()=>1.2,0);const l=LANES.pop();return{l,s:rnd()*l.len,d:i%2?1:-1,v:38+rnd()*12}});
 const AVL=[[13,15.1,298],[13.1,-15.5,298],[-13.6,-.2,298],[13,15.1,232],[13.1,-15.5,232],[-13.5,-.1,232]].map(([a,b,h])=>[SUTRO[0]+a,SUTRO[1]+b,h]).concat([...GG_S.concat(GG_N).map(q=>[...toXZ(...q),227]),...BAYT.map(q=>[...toXZ(...q),160]),[...toXZ(37.78978,-122.39691),326],[...toXZ(37.79517,-122.40279),260],[...toXZ(37.78955,-122.39545),244]]).map(([x,z,h],i)=>({x,z,y:land(x,z)+h+2,i}));
 const FLMAX=120,FLTR=45;   // live aircraft: at most 120 shown, 45 trail samples (90 s) each
+// airliner mesh: fuselage and engine tubes, swept wings, tailplane, fin (unit length, nose +z, y up, x to the right wing)
+const PLM=(()=>{const T=[],quad=(a,b,c,d)=>T.push(...a,...b,...c,...a,...c,...d);
+  const tube=(cx,cy,R,N)=>{const ring=([z,r,y])=>[...Array(N)].map((_,k)=>{const a=k/N*Math.PI*2;return[cx+Math.cos(a)*r,cy+y+Math.sin(a)*r*.95,z]});
+    for(let i=0;i+1<R.length;i++){const A=ring(R[i]),B=ring(R[i+1]);for(let k=0;k<N;k++){const k2=(k+1)%N;quad(A[k],A[k2],B[k2],B[k])}}};
+  tube(0,0,[[.5,0,0],[.43,.032,-.004],[.32,.05,0],[-.28,.05,.004],[-.43,.028,.02],[-.5,.006,.03]],7);
+  for(const s of[1,-1]){
+    quad([s*.04,-.012,.1],[s*.5,.02,-.15],[s*.5,.02,-.21],[s*.04,-.012,-.13]);      // wing, swept back
+    quad([s*.03,.018,-.36],[s*.19,.03,-.45],[s*.19,.03,-.5],[s*.03,.018,-.47]);     // tailplane
+    tube(s*.17,-.045,[[.1,.006,0],[.08,.026,0],[-.04,.024,0],[-.06,.012,0]],5)}     // engine pod
+  quad([0,.04,-.3],[0,.21,-.44],[0,.21,-.5],[0,.03,-.48]);                          // fin
+  return new Float32Array(T)})();
+const PLN=PLM.length/3,plI=new Float32Array(FLMAX*8),plVao=gl.createVertexArray();gl.bindVertexArray(plVao);
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,PLM,gl.STATIC_DRAW);
+{let l=gl.getAttribLocation(PL.p,'p');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,3,gl.FLOAT,false,0,0)}
+const plBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,plBuf);gl.bufferData(gl.ARRAY_BUFFER,plI.byteLength,gl.DYNAMIC_DRAW);
+for(const[nm,off]of[['ia',0],['ib',16]]){const l=gl.getAttribLocation(PL.p,nm);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.FLOAT,false,32,off);gl.vertexAttribDivisor(l,1)}
+const PLEN={A1:10,A2:18,A3:38,A4:47,A5:66,A6:20,A7:14};   // ADS-B emitter category -> rough length in metres
 const NP=CARS.length+BOATS.length+AVL.length+FLMAX*2,pArr=new Float32Array(NP*8);
 const pVao=gl.createVertexArray();gl.bindVertexArray(pVao);const pBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,pBuf);gl.bufferData(gl.ARRAY_BUFFER,pArr.byteLength,gl.DYNAMIC_DRAW);
 loc=gl.getAttribLocation(PT.p,'a');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,4,gl.FLOAT,false,32,0);
@@ -285,10 +317,40 @@ const FOV=.78;
 function persp(f,a,n,fa,lx,ly){const t=1/Math.tan(f/2);return[t/a,0,0,0,0,t,0,0,-lx,-ly,(fa+n)/(n-fa),-1,0,0,2*fa*n/(n-fa),0]}
 function mm(a,b){const o=new Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o}
 const ms={x:0,y:0,sx:0,sy:0,on:0},cs={x:0,y:0};let azOff=0,drag=null,clk=[0,0,-1,1],clkT=-99,hit=[0,0],pres=0,cur=null;
-cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,a:azOff,moved:0};});
+// explore: full screen, page text hidden, camera under the visitor's control (drag pans, right/shift-drag turns and tilts,
+// wheel or pinch zooms, two-finger twist turns). `free` replaces the scroll-driven shot while it is set.
+let free=null;const PTR=new Map(),xBtn=document.getElementById('explore'),xLbl=xBtn?.querySelector('span');
+const clampF=()=>{free.d=Math.max(400,Math.min(95000,free.d));free.pt=Math.max(8,Math.min(88,free.pt));
+  free.tx=Math.max(X0-15000,Math.min(X1+26000,free.tx));free.tz=Math.max(Z0-12000,Math.min(Z1+26000,free.tz))};
+function panF(dx,dy){const u=free.d*2*Math.tan(FOV/2)/Hh,h=free.hd*Math.PI/180,s=1/Math.max(Math.sin(free.pt*Math.PI/180),.45);
+  free.tx+=(-Math.cos(h)*dx+Math.sin(h)*dy*s)*u;free.tz+=(-Math.sin(h)*dx-Math.cos(h)*dy*s)*u;clampF()}
+function enterExplore(){if(free||!camS)return;free={tx:camS.tx,tz:camS.tz,ty:camS.ty,hd:camS.hd+azOff,pt:camS.pt,d:camS.d,fo:null};azOff=0;
+  document.body.classList.add('explore');xBtn.setAttribute('aria-pressed','true');xLbl.textContent='Back to the page';
+  const el=document.documentElement;if(el.requestFullscreen&&!document.fullscreenElement)el.requestFullscreen({navigationUI:'hide'}).catch(()=>{})}
+function exitExplore(){if(!free)return;free=null;PTR.clear();document.body.classList.remove('explore');xBtn.setAttribute('aria-pressed','false');xLbl.textContent='Explore the map';
+  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}
+if(xBtn){xBtn.hidden=false;xBtn.onclick=()=>free?exitExplore():enterExplore()}
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&free)exitExplore()});
+addEventListener('keydown',e=>{if(!free)return;const k=e.key,st=e.shiftKey?240:90;
+  if(k==='Escape'){exitExplore();e.preventDefault();return}if(k==='ArrowLeft')panF(st,0);else if(k==='ArrowRight')panF(-st,0);else if(k==='ArrowUp')panF(0,st);else if(k==='ArrowDown')panF(0,-st);
+  else if(k==='+'||k==='=')free.d*=.8;else if(k==='-'||k==='_')free.d*=1.25;else if(k==='q'||k==='Q')free.hd-=8;else if(k==='e'||k==='E')free.hd+=8;else return;
+  clampF();e.preventDefault()});
+cv.addEventListener('wheel',e=>{if(!free)return;e.preventDefault();free.d*=Math.exp(Math.max(-60,Math.min(60,e.deltaY))*.004);clampF()},{passive:false});
+cv.addEventListener('contextmenu',e=>{if(free)e.preventDefault()});
+const pair=()=>{const[a,b]=[...PTR.values()];return{d:Math.hypot(b.x-a.x,b.y-a.y),a:Math.atan2(b.y-a.y,b.x-a.x),x:(a.x+b.x)/2,y:(a.y+b.y)/2}};
+cv.addEventListener('pointerdown',e=>{
+  if(free){PTR.set(e.pointerId,{x:e.clientX,y:e.clientY,turn:e.button===2||e.shiftKey||e.ctrlKey||e.altKey||e.metaKey});cv.setPointerCapture?.(e.pointerId);
+    drag={x:e.clientX,y:e.clientY,a:0,moved:0};if(PTR.size===2)drag.pr=pair();cv.classList.add('drag');return}
+  drag={x:e.clientX,y:e.clientY,a:azOff,moved:0};});
 addEventListener('pointermove',e=>{ms.sx=e.clientX;ms.sy=e.clientY;ms.x=e.clientX/W*2-1;ms.y=-(e.clientY/Hh*2-1);ms.on=e.pointerType!=='touch';
+  if(free&&PTR.has(e.pointerId)){const P=PTR.get(e.pointerId),dx=e.clientX-P.x,dy=e.clientY-P.y;P.x=e.clientX;P.y=e.clientY;
+    if(Math.abs(e.clientX-drag.x)+Math.abs(e.clientY-drag.y)>4)drag.moved=1;
+    if(PTR.size===1){if(P.turn){free.hd-=dx*.3;free.pt+=dy*.2;clampF()}else panF(dx,dy)}
+    else if(PTR.size===2){const q=pair(),o=drag.pr||q;free.d*=o.d/Math.max(q.d,1);free.hd-=((q.a-o.a+3*Math.PI)%(2*Math.PI)-Math.PI)*180/Math.PI;panF(q.x-o.x,q.y-o.y);drag.pr=q}
+    return}
   if(drag&&e.pointerType!=='touch'){const dx=e.clientX-drag.x;if(Math.abs(dx)>4){drag.moved=1;cv.classList.add('drag')}azOff=drag.a-dx*.25}});
-addEventListener('pointerup',e=>{if(drag&&!drag.moved&&pres>.3){clk=[hit[0],hit[1],0,cur?cur.d*.35:1000];clkT=performance.now()/1000}drag=null;cv.classList.remove('drag')});
+addEventListener('pointercancel',e=>{PTR.delete(e.pointerId)});
+addEventListener('pointerup',e=>{if(free){PTR.delete(e.pointerId);if(PTR.size===2&&drag)drag.pr=pair();if(PTR.size)return}if(drag&&!drag.moved&&pres>.3){clk=[hit[0],hit[1],0,cur?cur.d*.35:1000];clkT=performance.now()/1000}drag=null;cv.classList.remove('drag')});
 document.addEventListener('pointerleave',()=>ms.on=0);
 let lastScroll=scrollY;addEventListener('scroll',()=>{lastScroll=scrollY},{passive:true});
 function shotAt(){ // fractional shot index from section centres
@@ -423,10 +485,12 @@ async function pollFlights(){
     const[x,z]=toXZ(a.lat,a.lon);
     // alt_geom is height above the WGS84 ellipsoid; the geoid sits ~32 m below it here, so add that back for height above sea level
     const gnd=a.alt_baro==='ground',y=gnd?3:a.alt_geom!=null?Math.max(3,a.alt_geom*FT+32):(+a.alt_baro||0)*FT,trk=(a.track??a.true_heading??0)*Math.PI/180,v=(a.gs||0)*KT*(gnd&&(a.gs||0)<3?0:1);
-    const f={x,y,z,vx:Math.sin(trk)*v,vz:-Math.cos(trk)*v,vy:gnd?0:(a.geom_rate??a.baro_rate??0)*FPM,gnd,t0:tn-(a.seen_pos||0)-age,
+    const f={x,y,z,trk,cat:a.category||'',vx:Math.sin(trk)*v,vz:-Math.cos(trk)*v,vy:gnd?0:(a.geom_rate??a.baro_rate??0)*FPM,gnd,t0:tn-(a.seen_pos||0)-age,
       cs:(a.flight||'').trim()||a.r||a.hex,type:a.t||'',desc:titleCase(a.desc),op:titleCase(a.ownOp),reg:a.r||'',ft:Math.round((typeof a.alt_baro==='number'?a.alt_baro:a.alt_geom??0)/25)*25,kt:Math.round(a.gs||0)};
     seen.add(a.hex);if(!gnd)aloft++;wantRoutes(f.cs);const o=FL.get(a.hex);
-    if(o)Object.assign(o,{fix:f});else FL.set(a.hex,{fix:f,dx:x,dy:y,dz:z,a:0,tr:[],lastTr:0,el:null,sx:-1e4,sy:-1e4,vis:0})}
+    // bank from the turn rate between fixes: tan(bank) = v * omega / g
+    if(o){const dtf=f.t0-o.fix.t0;if(dtf>1&&!gnd){const w=(((f.trk-o.fix.trk)*180/Math.PI+540)%360-180)*Math.PI/180/dtf;f.bank=Math.max(-.6,Math.min(.6,Math.atan(v*w/9.81)))}else f.bank=o.fix.bank||0;o.fix=f}
+    else FL.set(a.hex,{fix:{...f,bank:0},dx:x,dy:y,dz:z,hd:trk,pi:0,ro:0,a:0,tr:[],lastTr:0,el:null,sx:-1e4,sy:-1e4,vis:0})}
   for(const[k,o]of FL)if(!seen.has(k))o.gone=(o.gone||0)+1;else o.gone=0;
   if(airEl)airEl.textContent=String(aloft)}
 // scheduled routes by callsign (tools/topo/routes.py): one file per airline code, fetched the first time that airline
@@ -439,8 +503,9 @@ function wantRoutes(cs){const p=splitCs(cs);if(!p||RS.has(p[0])||!RIDX?.has(p[0]
 function route(cs){const p=splitCs(cs),S=p&&RS.get(p[0]),r=S?.r[p[1]];if(!r)return null;const st=r.split('-').map(c=>S.a[c]||[c,c]);
   return{codes:st.map(a=>a[0]).join(' → '),cities:st.map(a=>a[1]).join(' → '),short:st.map(a=>a[0]).join('→')}}
 ridx.then(pollFlights);setInterval(pollFlights,6000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollFlights()});
-function stepFlights(t,dt,put,Nn){
-  let fq=0,n=0;const k=reduce?1:1-Math.exp(-dt*2.2);
+let plN=0;
+function stepFlights(t,dt,put,Nn,eye){
+  let fq=0,n=0;plN=0;const kpx=2*Math.tan(FOV/2)/Hh;const k=reduce?1:1-Math.exp(-dt*2.2);
   for(const[h,o]of FL){const f=o.fix,e=Math.min(25,Math.max(0,t-f.t0));
     const px=f.x+f.vx*e,pz=f.z+f.vz*e,py=Math.max(f.y+f.vy*e,0);
     if(Math.hypot(px-o.dx,pz-o.dz)>2500){o.dx=px;o.dz=pz;o.dy=py;o.tr=[]}else{o.dx+=(px-o.dx)*k;o.dz+=(pz-o.dz)*k;o.dy+=(py-o.dy)*k}
@@ -452,8 +517,13 @@ function stepFlights(t,dt,put,Nn){
       flArr.set([pts[i][0],pts[i][1],pts[i][2],al,pts[i-1][0],pts[i-1][1],pts[i-1][2],al*.92],fq);fq+=8}
     const inT=o.dx>X0&&o.dx<X1&&o.dz>Z0&&o.dz<Z1;
     if(!f.gnd&&fq+8<=flArr.length){const g=inT?land(o.dx,o.dz):0;flArr.set([o.dx,o.dy,o.dz,.2*A,o.dx,g,o.dz,0],fq);fq+=8}
-    if(f.gnd){put(o.dx,o.dy,o.dz,-2.6,1,.93,.72,.6*A);n++;continue}
-    put(o.dx,o.dy,o.dz,-5.2,1,.93,.72,.95*A);
+    // model: real length up close, never smaller than ~15 px (9 on the ground) so it reads at any zoom
+    {const ds=Math.hypot(o.dx-eye[0],o.dy*EX-eye[1],o.dz-eye[2]),L=PLEN[f.cat]||36,sc=Math.max(L*1.4,ds*kpx*(f.gnd?9:coarse?17:15));
+     const v=Math.hypot(f.vx,f.vz),pi=f.gnd?0:Math.max(-.35,Math.min(.35,Math.atan2(f.vy,Math.max(v,40)))),ke=Math.min(1,dt*3);
+     o.hd+=((((f.trk-o.hd)*180/Math.PI+540)%360-180)*Math.PI/180)*ke;o.pi+=(pi-o.pi)*ke;o.ro+=((f.bank||0)-o.ro)*ke;
+     if(plN<FLMAX){plI.set([o.dx,o.dy,o.dz,sc,o.hd,o.pi,o.ro,A],plN*8);plN++}}
+    if(f.gnd){n++;continue}
+    if(Nn>.05)put(o.dx,o.dy,o.dz,-3.2,1,.93,.72,.55*A*Nn);
     // night: a red beacon on the fuselage and a white strobe, at real-ish rates
     const ph=(t+(h.charCodeAt(0)+h.charCodeAt(5))*.13)%1.3;
     if(Nn>.05&&!reduce)ph<.08?put(o.dx,o.dy,o.dz,-10,1,1,1,.95*A*Nn):(ph>.6&&ph<.75)&&put(o.dx,o.dy,o.dz,-8,1,.12,.08,.9*A*Nn);
@@ -463,16 +533,16 @@ function planeAt(sx,sy){let best=null,bd=26;for(const o of FL.values()){if(!o.vi
 let camS=null,lastOcc=0,on=-1,tod=0,dens=.6,lastBg='',pf=0;
 function frame(now){
   const t=now/1000,dt=Math.min(.05,pf?(now-pf)/1000:.016);pf=now;EX+=(exT-EX)*.08;
-  const sf=shotAt(),target=lerpShot(sf);
+  const sf=shotAt();if(free)free.ty=free.tx>X0&&free.tx<X1&&free.tz>Z0&&free.tz<Z1?land(free.tx,free.tz):0;const target=free||lerpShot(sf);
   {const i=Math.min(TOD.length-2,Math.floor(sf)),u=sf-i;const tt=TOD[i]+(TOD[i+1]-TOD[i])*u,dd=FOGD[i]+(FOGD[i+1]-FOGD[i])*u;tod+=(tt-tod)*(reduce?1:.05);dens+=(dd-dens)*(reduce?1:.03)}
   const bg=bgAt(tod),Nn=sm(.48,.86,tod);
   {const k=bg.map(v=>Math.round(v*255)).join(',');if(k!==lastBg){lastBg=k;document.documentElement.style.setProperty('--sc',bg.map(v=>Math.round(v*255*.78)).join(','));document.body.style.background=`rgb(${k})`}}
   if(!drag)azOff*=Math.abs(scrollY-(frame.ly??scrollY))>0?.95:.998;frame.ly=scrollY;
   cs.x+=((ms.on?ms.x:0)-cs.x)*.04;cs.y+=((ms.on?ms.y:0)-cs.y)*.04;
-  const k=reduce||!camS?1:.07;if(!camS)camS={...target};
+  const k=reduce||!camS?1:free?.3:.07;if(!camS)camS={...target};
   for(const key of['tx','tz','ty','pt','d'])camS[key]+=(target[key]-camS[key])*k;
   camS.hd+=((((target.hd-camS.hd)+540)%360)-180)*k;camS.fo=target.fo;
-  const mob=asp<.85,hd=(camS.hd+azOff+cs.x*3+(reduce?0:Math.sin(t*.07)*1.5))*Math.PI/180,pt=Math.max(5,Math.min(88.5,camS.pt-cs.y*2))*Math.PI/180;
+  const mob=asp<.85,hd=(camS.hd+(free?0:azOff+cs.x*3+(reduce?0:Math.sin(t*.07)*1.5)))*Math.PI/180,pt=Math.max(5,Math.min(88.5,camS.pt-(free?0:cs.y*2)))*Math.PI/180;
   const fwd=[Math.sin(hd)*Math.cos(pt),-Math.sin(pt),-Math.cos(hd)*Math.cos(pt)];
   const tgt=[camS.tx,camS.ty*EX,camS.tz];let eye=[tgt[0]-fwd[0]*camS.d,tgt[1]-fwd[1]*camS.d,tgt[2]-fwd[2]*camS.d];
   eye[1]=Math.max(eye[1],land(eye[0],eye[2])*EX+60);
@@ -482,7 +552,7 @@ function frame(now){
   let xA=[up[1]*zA[2]-up[2]*zA[1],up[2]*zA[0]-up[0]*zA[2],up[0]*zA[1]-up[1]*zA[0]];let l=Math.hypot(...xA);xA=xA.map(v=>v/l);
   const yA=[zA[1]*xA[2]-zA[2]*xA[1],zA[2]*xA[0]-zA[0]*xA[2],zA[0]*xA[1]-zA[1]*xA[0]];
   const Vm=[xA[0],yA[0],zA[0],0,xA[1],yA[1],zA[1],0,xA[2],yA[2],zA[2],0,-(xA[0]*eye[0]+xA[1]*eye[1]+xA[2]*eye[2]),-(yA[0]*eye[0]+yA[1]*eye[1]+yA[2]*eye[2]),-(zA[0]*eye[0]+zA[1]*eye[1]+zA[2]*eye[2]),1];
-  const lx=mob?0:.38,ly=mob?.3:0;
+  const lx=free||mob?0:.38,ly=free?0:mob?.3:0;
   const Pm=persp(FOV,asp,Math.max(15,camS.d*.02),camS.d*3+26000,lx,ly),PV=mm(Pm,Vm);
   // cursor: march the view ray over terrain + roofs
   if(ms.on&&!drag){const tn=Math.tan(FOV/2),nx=(ms.x-lx)*tn*asp,ny=(ms.y-ly)*tn;
@@ -528,7 +598,9 @@ function frame(now){
     const[x,y,z]=lanePos(bt.l,bt.s);put(x,y+3,z,4.2,1,.97,.9,.95);
     for(let k=0;k<WK;k++){const a=lanePos(bt.l,bt.s-bt.d*k*22),b=lanePos(bt.l,bt.s-bt.d*(k+1)*22),al=.55*(1-k/WK);wArr.set([a[0],1,a[2],al,b[0],1,b[2],al*.8],wq);wq+=8}}
   for(const L of AVL){const bl=(t*.75+L.i*.37)%1<.5?1:.15;put(L.x,L.y,L.z,3.4,1,.16,.1,(.25+.75*Nn)*bl*(reduce?1:1))}
-  const flq=stepFlights(t,dt,put,Nn);
+  const flq=stepFlights(t,dt,put,Nn,eye);
+  if(plN){gl.depthMask(true);gl.useProgram(PL.p);setC(PL.U);gl.bindVertexArray(plVao);gl.bindBuffer(gl.ARRAY_BUFFER,plBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,plI,0,plN*8);
+    gl.drawArraysInstanced(gl.TRIANGLES,0,PLN,plN);gl.depthMask(false);gl.useProgram(LN.p);setC(LN.U)}
   gl.bindVertexArray(wVao);gl.bindBuffer(gl.ARRAY_BUFFER,wBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,wArr);
   gl.uniform3f(LN.U.col,.95,.99,.98);gl.uniform1f(LN.U.am,1);gl.drawArrays(gl.LINES,0,wq/4);
   if(chVao){gl.bindVertexArray(chVao);gl.uniform1f(LN.U.ef,-1);
@@ -548,28 +620,39 @@ function frame(now){
   gl.uniform3f(FG.U.fcol,...fc[fi].map((v,k)=>v+(fc[fi+1][k]-v)*fu));
   gl.bindVertexArray(fVao);gl.bindBuffer(gl.ARRAY_BUFFER,fBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,fArr);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,FOG.length);
   gl.depthMask(true);
-  // labels
-  const occ=now-lastOcc>120;if(occ)lastOcc=now;const sec=secs[Math.max(0,on)]?.id;
-  for(const L of LM){const y=((L.area?L.g+20:L.g+(L.h||0)+6))*EX;const c=[PV[0]*L.x+PV[4]*y+PV[8]*L.z+PV[12],PV[1]*L.x+PV[5]*y+PV[9]*L.z+PV[13],PV[3]*L.x+PV[7]*y+PV[11]*L.z+PV[15]];
-    let vis=c[2]>0;const sx=(c[0]/c[2]*.5+.5)*W,sy=(-c[1]/c[2]*.5+.5)*Hh;
-    if(vis&&(sx<-80||sx>W+80||sy<-40||sy>Hh+40))vis=false;
-    const dc=Math.hypot(L.x-eye[0],y-eye[1],L.z-eye[2]);if(L.t>1&&dc>camS.d*1.6)vis=false;if(L.off&&sec!=='contact')vis=false;if(L.area&&camS.d<4500&&L.t>1)vis=false;
+  // labels: each landmark and plane says whether it wants to show at this zoom, then they are placed in priority order
+  // and any that would overlap one already placed waits (last frame's labels get a bonus so nothing flickers)
+  const occ=now-lastOcc>120;if(occ)lastOcc=now;const sec=free?null:secs[Math.max(0,on)]?.id,D=camS.d,PQ=[];
+  if(frame.fw!==document.fonts?.status){frame.fw=document.fonts?.status;for(const L of LM)L.w=0;for(const o of FL.values())o.lt=''}  // re-measure once the web fonts land
+  const proj=(x,y,z)=>{const w=PV[3]*x+PV[7]*y+PV[11]*z+PV[15];if(w<=0)return null;return[((PV[0]*x+PV[4]*y+PV[8]*z+PV[12])/w*.5+.5)*W,(-(PV[1]*x+PV[5]*y+PV[9]*z+PV[13])/w*.5+.5)*Hh]};
+  for(const L of LM){const y=((L.area?L.g+20:L.g+(L.h||0)+6))*EX,p=proj(L.x,y,L.z);let vis=!!p&&(bVao||L.area);
+    if(vis&&(p[0]<-80||p[0]>W+80||p[1]<-40||p[1]>Hh+40))vis=false;
+    if(L.t>1&&!L.area&&D>9000)vis=false;                      // minor places only up close
+    if(L.area&&(L.t>1?D<4500||D>16000:D<2500))vis=false;      // minor areas at mid range, big areas once off the ground
+    if(L.off&&!free&&sec!=='contact')vis=false;
     if(vis&&occ&&!L.area){let blocked=0;for(let q=1;q<24;q++){const u=q/24,px=eye[0]+(L.x-eye[0])*u,py=eye[1]+(y-eye[1])*u,pz=eye[2]+(L.z-eye[2])*u;if(px>X0&&px<X1&&pz>Z0&&pz<Z1&&surf(px,pz)*EX>py+8){blocked=1;break}}L.occ=blocked}
     if(L.occ&&!L.area)vis=false;
-    if(vis){L.el.style.transform=`translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px)`}
-    const show=vis&&(bVao||L.area)?1:0;if(show!==L.vis){L.el.style.opacity=show;L.vis=show}
-    const hot=L.hot===sec;if(hot!==L.h_){L.el.classList.toggle('hot',hot);L.h_=hot}}
-  // aircraft callsigns: the nearest dozen or so on screen
-  {const cand=[];for(const o of FL.values()){const y=o.dy*EX,c=[PV[0]*o.dx+PV[4]*y+PV[8]*o.dz+PV[12],PV[1]*o.dx+PV[5]*y+PV[9]*o.dz+PV[13],PV[3]*o.dx+PV[7]*y+PV[11]*o.dz+PV[15]];
-      o.vis=0;if(c[2]<=0)continue;const sx=(c[0]/c[2]*.5+.5)*W,sy=(-c[1]/c[2]*.5+.5)*Hh;
-      if(sx<0||sx>W||sy<0||sy>Hh)continue;o.sx=sx;o.sy=sy;o.vis=1;if(!o.fix.gnd)cand.push([c[2],o])}
-    cand.sort((a,b)=>a[0]-b[0]);const keep=new Set(cand.slice(0,coarse?6:14).map(c=>c[1]));
-    for(const o of FL.values()){const sh=keep.has(o)&&o.a>.3;
-      if(sh&&!o.el){o.el=document.createElement('div');o.el.className='fl';labEl.appendChild(o.el)}
-      if(!o.el)continue;
-      if(sh){const rt=route(o.fix.cs),al=o.fix.ft>=18000?'FL'+Math.round(o.fix.ft/100):o.fix.ft.toLocaleString('en-US')+' ft',tx=o.fix.cs+'|'+al+'|'+(rt?rt.short:'');
-        if(tx!==o.lt){o.el.innerHTML=`${esc(o.fix.cs)}<small>${al}${rt?' · '+esc(rt.short):''}</small>`;o.lt=tx}o.el.style.transform=`translate(${o.sx.toFixed(1)}px,${o.sy.toFixed(1)}px)`}
-      if((sh?1:0)!==o.lv){o.el.style.opacity=sh?1:0;o.lv=sh?1:0}}}
+    const hot=L.hot===sec;if(hot!==L.h_){L.el.classList.toggle('hot',hot);L.h_=hot}
+    L.want=0;if(vis){if(!L.w){const sp=L.el.querySelector('span');L.w=sp.offsetWidth;L.h=sp.offsetHeight}
+      if(L.w)PQ.push({L,x:p[0],y:p[1],pr:(hot?100:0)+(L.area?(L.t>1?20:42):(L.t>1?30:50))+(L.vis?8:0)})}}
+  const lvl=D>20000?0:D>9000?1:2;   // plane label detail: callsign / + route / + altitude
+  for(const o of FL.values()){o.vis=0;o.want=0;const p=proj(o.dx,o.dy*EX,o.dz);if(!p||p[0]<0||p[0]>W||p[1]<0||p[1]>Hh)continue;
+    o.sx=p[0];o.sy=p[1];o.vis=1;if(o.fix.gnd||o.a<.3)continue;
+    const ds=Math.hypot(o.dx-eye[0],o.dy*EX-eye[1],o.dz-eye[2]);PQ.push({o,x:p[0],y:p[1],pr:60-Math.min(25,ds/D*6)+(o.lv?8:0)})}
+  PQ.sort((a,b)=>b.pr-a.pr);
+  const placed=[],cap=coarse?5:lvl?12:8;let nP=0;
+  const free_=(r)=>placed.every(q=>r[2]<q[0]||r[0]>q[2]||r[3]<q[1]||r[1]>q[3]);
+  for(const c of PQ){let r;
+    if(c.L){const L=c.L;r=L.area?[c.x-L.w/2,c.y+6-L.h,c.x+L.w/2,c.y+6]:[c.x-L.w/2,c.y-24-L.h,c.x+L.w/2,c.y-24]}
+    else{if(nP>=cap)continue;const o=c.o,rt=route(o.fix.cs),al=o.fix.ft>=18000?'FL'+Math.round(o.fix.ft/100):o.fix.ft.toLocaleString('en-US')+' ft';
+      const sub=lvl===2?al+(rt?' · '+rt.short:''):lvl===1?(rt?rt.short:al):'',tx=o.fix.cs+'|'+sub;
+      if(!o.el){o.el=document.createElement('div');o.el.className='fl';labEl.appendChild(o.el)}
+      if(tx!==o.lt){o.el.innerHTML=esc(o.fix.cs)+(sub?`<small>${esc(sub)}</small>`:'');o.lt=tx;o.w=o.el.offsetWidth;o.h=o.el.offsetHeight}
+      r=[c.x,c.y-16,c.x+o.w,c.y-16+o.h]}
+    const pad=[r[0]-4,r[1]-3,r[2]+4,r[3]+3];if(!free_(pad))continue;placed.push(pad);
+    if(c.L){c.L.want=1;c.L.el.style.transform=`translate(${c.x.toFixed(1)}px,${c.y.toFixed(1)}px)`}else{nP++;c.o.want=1;c.o.el.style.transform=`translate(${c.x.toFixed(1)}px,${c.y.toFixed(1)}px)`}}
+  for(const L of LM)if(L.want!==L.vis){L.el.style.opacity=L.want;L.vis=L.want}
+  for(const o of FL.values())if(o.el&&o.want!==o.lv){o.el.style.opacity=o.want;o.lv=o.want}
   // hud
   const[la,lo]=toLL(camS.tx,camS.tz);hudLL.textContent=`${la.toFixed(4)}° N · ${(-lo).toFixed(4)}° W`;hudAlt.textContent=(eye[1]/1000).toFixed(1)+' km';
   {const m=Math.round(15.5*60+tod*345);clockEl.textContent=`${m/60|0}:${String(m%60).padStart(2,'0')}`}

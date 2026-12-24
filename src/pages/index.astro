@@ -58,8 +58,8 @@ const jsonLd = {
         </p>
         <p>
           Scroll to fly across San Francisco, from afternoon into night. The planes overhead are real,
-          live from ADS-B. Hover to read a flight or the ground under the cursor, drag to turn the map,
-          click to ping it.
+          live from ADS-B. Hover to read a flight or the ground under the cursor, or explore the map
+          full screen.
         </p>
       </div>
     </section>
@@ -150,6 +150,16 @@ const jsonLd = {
       >vertical ×1.5</button
     >
   </div>
+  <button id="explore" class="xbtn" type="button" aria-pressed="false" hidden>
+    <svg viewBox="0 0 16 16" aria-hidden="true"
+      ><path d="M1 6V1h5M10 1h5v5M15 10v5h-5M6 15H1v-5" fill="none" stroke="currentColor" stroke-width="1.8"
+      ></path></svg
+    ><span>Explore the map</span>
+  </button>
+  <div class="xhint" aria-hidden="true">
+    <span class="fine">Drag to move · right-drag or shift-drag to turn and tilt · scroll to zoom · Esc to exit</span>
+    <span class="coarse">Drag to move · pinch to zoom · twist to turn</span>
+  </div>
 </Base>
 
 <script>
@@ -209,6 +219,15 @@ section{min-height:100svh;display:flex;align-items:center;padding-block:100px}
 }
 @media(pointer:coarse){#ring{display:none}canvas#gl{cursor:auto}}
 .legend li b a{color:inherit;text-decoration:none}.legend li b a:hover{color:var(--acc)}
+.xbtn{position:fixed;z-index:6;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:8px;font:600 13px/1 Sora,sans-serif;color:var(--ink);background:rgba(var(--sc),.8);border:1px solid var(--line);border-radius:99px;padding:11px 15px;cursor:pointer;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.xbtn[hidden]{display:none}.xbtn:hover,.xbtn[aria-pressed="true"]{border-color:var(--acc)}.xbtn svg{width:15px;height:15px;flex:none}
+body.explore{overflow:hidden}
+body.explore main,body.explore .scrim,body.explore nav.top,body.explore .foot{visibility:hidden}
+body.explore canvas#gl{touch-action:none;cursor:grab}body.explore canvas#gl.drag{cursor:grabbing}
+.xhint{display:none;position:fixed;z-index:6;left:50%;top:calc(env(safe-area-inset-top,0px) + 18px);transform:translateX(-50%);max-width:calc(100vw - 32px);font:500 12px/1.4 var(--mono);color:var(--ink);background:rgba(var(--sc),.85);padding:8px 13px;border-radius:99px;text-align:center;pointer-events:none}
+body.explore .xhint{display:block;animation:xh 8s forwards}@keyframes xh{0%,80%{opacity:1}100%{opacity:0}}
+.xhint .coarse{display:none}@media(pointer:coarse){.xhint .fine{display:none}.xhint .coarse{display:inline}}
+@media(max-width:760px){.xbtn{top:calc(env(safe-area-inset-top,0px) + 62px);bottom:auto}}
 .key{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:12px;margin-top:14px;max-width:none}
 .key svg{width:12px;height:12px;vertical-align:-1px;margin-right:4px}.key a{color:var(--acc);text-decoration:none}
 </style>
