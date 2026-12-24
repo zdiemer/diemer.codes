@@ -438,7 +438,10 @@ const TVMAX=4000,tvI=new Float32Array(TVMAX*11);
 const AG={SF:['Muni','#f0a030','b'],AC:['AC Transit','#57b86f','b'],SC:['VTA','#5b86e5','b'],SM:['SamTrans','#d46fb5','b'],CT:['Caltrain','#e5484d','r'],
   GG:['Golden Gate Transit','#c75b52','b'],GF:['Golden Gate Ferry','#f2fafa','f'],SB:['SF Bay Ferry','#f2fafa','f'],AF:['Angel Island Ferry','#f2fafa','f'],
   TF:['Treasure Island Ferry','#f2fafa','f'],SA:['SMART','#72c04e','r'],CE:['ACE','#a77ddb','r'],AM:['Capitol Corridor','#93a9c9','r'],
-  SI:['SFO AirTrain','#c3cbcf','r'],CC:['County Connection','#b9c6c6','b'],MA:['Marin Transit','#b9c6c6','b'],WC:['WestCAT','#b9c6c6','b']};
+  SI:['SFO shuttle','#c3cbcf','b'],CC:['County Connection','#b9c6c6','b'],MA:['Marin Transit','#b9c6c6','b'],WC:['WestCAT','#b9c6c6','b'],
+  SO:['Sonoma County Transit','#b9c6c6','b'],SR:['Santa Rosa CityBus','#b9c6c6','b'],UC:['Union City Transit','#b9c6c6','b'],EM:['Emery Go-Round','#b9c6c6','b'],
+  WH:['Wheels','#b9c6c6','b'],'3D':['Tri Delta Transit','#b9c6c6','b'],FS:['FAST','#b9c6c6','b'],VC:['Vacaville City Coach','#b9c6c6','b'],
+  PG:['Presidio GO','#b9c6c6','b'],MC:['Commute.org','#b9c6c6','b'],DE:['Dumbarton Express','#b9c6c6','b'],VN:['Vine','#b9c6c6','b'],ST:['SolTrans','#b9c6c6','b']};
 const MUNIRAIL=/^(J|K|L|M|N|T|S|KT|F|E|PM|PH|C)$/;
 const hex=c=>[parseInt(c.slice(1,3),16)/255,parseInt(c.slice(3,5),16)/255,parseInt(c.slice(5,7),16)/255];
 function poly(a,k0){const P=[];let x=0,z=0;for(let k=k0;k<a.length;k+=2){x+=a[k];z+=a[k+1];P.push([x,z])}
@@ -484,12 +487,12 @@ async function pollTransit(){let u;try{const r=await fetch('/transit.pb');if(r.s
     const la=pbF(u,P,1),lo=pbF(u,P,2);if(!la||!lo)continue;const T=pbM(u,V,1),D=pbM(u,V,8),id=pbS(u,E,1);
     const trip=T?pbS(u,T,1):'',rid=T?pbS(u,T,5):'',vid=D?pbS(u,D,1)||pbS(u,D,2):'';
     const pre=[id,trip,rid,vid].map(x=>(/^([A-Z0-9]{2}):/.exec(x)||[])[1]).find(Boolean)||'',ag=AG[pre],route=rid.replace(/^[A-Z0-9]{2}:/,'');
-    if(pre==='BA')continue;                                   // BART comes from its own feed
+    if(!pre||pre==='BA')continue;                             // BART comes from its own feed; no route = out of service, agency unknown
     const[x,z]=toXZ(la,lo),key='V'+(id||vid);seen.add(key);let v=TV.get(key);
     if(!v){v={k:key,a:0,x,z,h:0};TV.set(key,v)}
-    const kind=ag?ag[2]:'b',rail=kind==='r'||pre==='SF'&&MUNIRAIL.test(route);
-    Object.assign(v,{ag:pre,fx:x,fz:z,t0:now,br:pbF(u,P,3),sp:pbF(u,P,5)||0,seen:now,gone:0,route,vid:vid.replace(/^[A-Z0-9]{2}:/,''),
-      c:hex(ag?ag[1]:'#b9c6c6'),L:kind==='f'?40:pre==='CT'?200:rail?(MUNIRAIL.test(route)&&/^(PM|PH|C)$/.test(route)?9:46):12,W:kind==='f'?11:rail?2.8:2.6,
+    const vlr=pre==='SC'&&/ Line$/.test(route),kind=ag?ag[2]:'b',rail=kind==='r'||vlr||pre==='SF'&&MUNIRAIL.test(route),bg=pbF(u,P,3);
+    Object.assign(v,{ag:pre,fx:x,fz:z,t0:now,br:bg?bg:null,sp:pbF(u,P,5)||0,seen:now,gone:0,route,vid:vid.replace(/^[A-Z0-9]{2}:/,''),
+      c:hex(ag?ag[1]:'#b9c6c6'),L:kind==='f'?40:pre==='CT'?200:rail?(/^(PM|PH|C)$/.test(route)?9:vlr?55:46):12,W:kind==='f'?11:rail?2.8:2.6,
       name:`${ag?ag[0]:pre||'Transit'}${route&&route!==(ag&&ag[0])?' · '+route:''}`,ferry:kind==='f'})}
   for(const[k,v]of TV)if(k[0]==='V'&&!seen.has(k))v.gone=1;countTransit()}
 function countTransit(){if(trnEl){let n=0;for(const v of TV.values())if(!v.gone)n++;trnEl.textContent=String(n)}}
