@@ -1,0 +1,28 @@
+# Topo map data
+
+`public/topo/sfdata.json` (~4.5 MB) is everything the home-page map draws, prebuilt so the site build stays offline
+and fast. Regenerate it only when the sources change.
+
+| Layer | Source |
+| --- | --- |
+| Elevation, bay bathymetry | [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Terrarium z14: USGS 3DEP, NOAA) |
+| ~165k buildings | [DataSF building footprints](https://data.sfgov.org/d/ynuv-fyni) with 2010 LiDAR heights |
+| Towers newer than 2010, bridges, roads | © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors via Overpass |
+
+Grid: 24 m cells, 661 × 648, local metres around 37.77 N, 122.44 W (x east, z south). Buildings are packed as
+per-vertex int16 deltas split into byte planes, then gzip + base64; the browser undoes it with `DecompressionStream`.
+
+## Rebuild
+
+```sh
+cd "$WORKSPACE_SCRATCH" && mkdir -p sfmap && cd sfmap
+python3 -m venv venv && ./venv/bin/pip install numpy pillow shapely
+<repo>/tools/topo/fetch.sh
+cp <repo>/tools/topo/*.py . && ./venv/bin/python fetch_tiles.py && ./venv/bin/python process2.py
+cp sfdata2.json <repo>/public/topo/sfdata.json
+./venv/bin/python <repo>/tools/topo/og.py <repo>/public/topo/sfdata.json <repo>/public/og.png Sora.ttf
+```
+
+`process2.py` reuses the DEM half of `process.py`. The landmark models (Salesforce, Sutro, Transamerica, Coit, Ferry
+Building, both bridges) are not in the data: OSM's parts render badly, so `src/scripts/topo.js` builds them from
+published dimensions and drops the OSM/LiDAR geometry they replace.

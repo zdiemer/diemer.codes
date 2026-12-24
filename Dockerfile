@@ -33,19 +33,22 @@ RUN npm run build
 #                                  (an empty submodule builds a site with no
 #                                  writing and nothing else complains)
 #   fonts                       -> the faces the whole design rides on shipped
+#   topo/sfdata.json            -> the map's terrain and buildings (an LFS pointer or
+#                                  truncated copy would be a few hundred bytes)
 #   rss/sitemap/robots/og       -> the SEO surface is really there
 RUN set -eux; \
     test -s dist/index.html; \
     test -s dist/projects/index.html; \
     test -n "$(find dist/writing -name 'index.html' -size +0c | head -1)"; \
-    test -s dist/fonts/DepartureMono-Regular.woff2; \
-    test -s dist/fonts/MartianMono-Variable.woff2; \
-    test -s dist/images/portrait-1bit.png; \
+    test -s dist/fonts/Sora-Variable.woff2; \
+    test -s dist/fonts/JetBrainsMono-Medium.woff2; \
+    test "$(stat -c %s dist/topo/sfdata.json)" -gt 4000000; \
     test -s dist/rss.xml; \
     test -s dist/sitemap-index.xml; \
     test -s dist/robots.txt; \
     test -s dist/og.png; \
-    grep -q 'Departure Mono' dist/index.html || grep -qr 'Departure Mono' dist/_astro/; \
+    grep -qr 'Sora-Variable.woff2' dist/index.html dist/_astro/; \
+    grep -qr 'topo/sfdata.json' dist/index.html dist/_astro/; \
     grep -q 'og:image' dist/index.html
 
 # -------------------------------------------------------------- runtime stage

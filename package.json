@@ -1,7 +1,7 @@
 {
   "name": "diemer-codes",
-  "version": "2.0.0",
-  "description": "diemer.codes — amber phosphor edition",
+  "version": "3.0.0",
+  "description": "diemer.codes — topographic San Francisco edition",
   "author": "Zachary Diemer <zach@diemer.codes>",
   "license": "MIT",
   "type": "module",
@@ -13,6 +13,7 @@
   "dependencies": {
     "@astrojs/rss": "^4.0.12",
     "@astrojs/sitemap": "^3.4.1",
-    "astro": "^5.13.2"
+    "astro": "^5.13.2",
+    "earcut": "2.2.4"
   }
 }

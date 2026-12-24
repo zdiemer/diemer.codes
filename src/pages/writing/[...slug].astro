@@ -14,6 +14,8 @@ const { post } = Astro.props;
 const { Content } = await render(post);
 
 const date = post.data.date.toISOString().slice(0, 10);
+const fmt = (d: Date) =>
+  d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 const url = `https://diemer.codes/writing/${post.id}`;
 
 const jsonLd = {
@@ -42,144 +44,73 @@ const jsonLd = {
   tags={post.data.tags}
   jsonLd={jsonLd}
 >
-  <article class="post">
-    <div class="prompt">
-      <b>zach@diemer.codes</b>:~$ cat writing/{post.id}.md
-    </div>
-    <h1>{post.data.title}</h1>
-    <div class="meta">
-      <time datetime={date}>{date}</time>
-      {post.data.tags.map((tag) => <span class="chip">{tag}</span>)}
-    </div>
-    <div class="prose">
-      <Content />
-    </div>
-    <div class="endcap" aria-hidden="true">&#9492;&#9472;&#9472; EOF</div>
-  </article>
+  <main class="sheet gut">
+    <article class="post">
+      <div class="wp"><a href="/#writing">Field notes</a></div>
+      <div class="coord">
+        <time datetime={date}>{fmt(post.data.date)}</time>
+        {post.data.tags.map((tag) => <span class="chip">{tag}</span>)}
+      </div>
+      <h1>{post.data.title}</h1>
+      {post.data.description && <p class="lede">{post.data.description}</p>}
+      <div class="prose">
+        <Content />
+      </div>
+      <a class="back" href="/#writing">← back to the map</a>
+    </article>
+  </main>
 </Base>
 
 <style>
-  .post {
-    padding: 44px 26px 34px;
-    max-width: 780px;
-  }
-  .prompt {
-    font-size: 12px;
-    color: var(--am-dim);
-    margin-bottom: 18px;
-    overflow-wrap: anywhere;
-  }
-  .prompt b {
-    color: var(--am);
-    font-weight: 500;
-  }
-  h1 {
-    font-size: clamp(24px, 3.6vw, 38px);
-    line-height: 1.15;
-    margin: 0 0 12px;
-  }
-  .meta {
-    display: flex;
-    gap: 10px;
-    align-items: baseline;
-    color: var(--am-dim);
-    font-size: 10.5px;
-    margin-bottom: 30px;
-  }
-  .chip {
-    border: 1px solid var(--am-line);
-    padding: 2px 7px;
-    font-size: 10px;
-  }
-  .endcap {
+  .post { max-width: 720px; }
+  .wp a { color: inherit; text-decoration: none; }
+  .coord { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: baseline; }
+  .chip { border: 1px solid var(--line); border-radius: 99px; padding: 1px 9px; }
+  h1 { font-size: clamp(36px, 5.6vw, 64px); margin-top: 10px; }
+  .lede { max-width: 52ch; margin-bottom: 34px; }
+  .back {
+    display: inline-block;
     margin-top: 40px;
-    color: var(--am-dim);
-    font-family: 'Departure Mono', monospace;
-    font-size: 13px;
-  }
-  @media (max-width: 640px) {
-    .post {
-      padding: 36px 16px 28px;
-    }
+    color: var(--acc);
+    font-weight: 700;
+    text-decoration: none;
+    padding: 10px 0;
   }
 </style>
 
 <style is:global>
-  .prose {
-    font-size: 12.5px;
-    line-height: 2;
-  }
-  .prose p {
-    margin: 0 0 18px;
-  }
+  .prose { font-size: 17px; line-height: 1.75; }
+  .prose p { margin: 0 0 20px; max-width: none; color: #d7ecea; }
   .prose h2,
-  .prose h3 {
-    margin: 34px 0 14px;
-    font-size: 17px;
-  }
-  .prose h3 {
-    font-size: 14px;
-  }
-  .prose a {
-    color: var(--am);
-    text-decoration: none;
-    border-bottom: 1px dotted var(--am-dim);
-  }
-  .prose a:hover {
-    color: var(--am-hot);
-    border-bottom-color: var(--am);
-  }
+  .prose h3 { margin: 44px 0 14px; font-size: 28px; letter-spacing: -0.02em; }
+  .prose h3 { font-size: 21px; }
+  .prose a { color: var(--ink); text-decoration-color: var(--acc); text-underline-offset: 3px; }
+  .prose a:hover { color: var(--acc); }
   .prose ul,
-  .prose ol {
-    padding-left: 1.4em;
-    margin: 0 0 18px;
-  }
-  .prose li {
-    margin-bottom: 6px;
-  }
-  .prose li::marker {
-    color: var(--am-dim);
-  }
+  .prose ol { padding-left: 1.3em; margin: 0 0 20px; color: #d7ecea; }
+  .prose li { margin-bottom: 6px; }
+  .prose li::marker { color: var(--acc); }
   .prose blockquote {
-    margin: 0 0 18px;
-    padding: 2px 0 2px 16px;
-    border-left: 2px solid var(--am-line);
-    color: var(--am-dim);
+    margin: 0 0 20px;
+    padding: 2px 0 2px 18px;
+    border-left: 3px solid var(--acc);
+    color: var(--dim);
   }
-  .prose code {
-    font-family: 'Martian Mono', monospace;
-    font-size: 11.5px;
-    color: var(--am-hot);
-  }
+  .prose code { font-family: var(--mono); font-size: 0.84em; color: var(--ink); }
+  .prose :not(pre) > code { background: rgba(var(--sc), 0.7); padding: 2px 6px; border-radius: 4px; }
   .prose pre {
-    border: 1px solid var(--am-line);
-    background: var(--panel) !important;
-    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--deep) !important;
+    padding: 16px 18px;
     overflow-x: auto;
-    margin: 0 0 18px;
+    margin: 0 0 20px;
   }
-  .prose pre code {
-    color: inherit;
-    font-size: 11px;
-    line-height: 1.7;
-  }
-  .prose img {
-    max-width: 100%;
-    border: 1px solid var(--am-line);
-  }
-  .prose hr {
-    border: none;
-    border-top: 1px solid var(--am-line);
-    margin: 28px 0;
-  }
-  .prose table {
-    border-collapse: collapse;
-    margin: 0 0 18px;
-  }
+  .prose pre code { font-size: 13px; line-height: 1.65; }
+  .prose img { max-width: 100%; height: auto; border-radius: 6px; }
+  .prose hr { border: none; border-top: 1px solid var(--line); margin: 34px 0; }
+  .prose table { border-collapse: collapse; margin: 0 0 20px; display: block; overflow-x: auto; }
   .prose th,
-  .prose td {
-    border: 1px solid var(--am-line);
-    padding: 6px 12px;
-    font-size: 11.5px;
-  }
+  .prose td { border-bottom: 1px solid var(--line); padding: 8px 14px 8px 0; font-size: 14px; text-align: left; }
+  .prose th { color: var(--dim); font-weight: 600; }
 </style>

@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Download the raw inputs for public/topo/sfdata.json into the current directory (~150 MB; use scratch space).
+# Then: python fetch_tiles.py && python process2.py && cp sfdata2.json <repo>/public/topo/sfdata.json
+set -euo pipefail
+UA="topo-map-research/0.1"   # Overpass refuses requests with no User-Agent
+BBOX='37.69,-122.54,37.85,-122.34'
+overpass() {  # overpass <out-file> <query>: retry across mirrors, they 502/429 under load
+  for i in 1 2 3 4 5 6; do
+    for OV in https://overpass-api.de/api/interpreter https://overpass.private.coffee/api/interpreter; do
+      curl -s -m 180 -A "$UA" --data-urlencode "data=$2" "$OV" > "$1" && head -c 1 "$1" | grep -q '{' && return 0
+    done; sleep $((i * 10))
+  done; echo "overpass failed for $1" >&2; return 1
+}
+mkdir -p tiles
+# DataSF building footprints; hgt_median_m is from the 2010 LiDAR survey
+curl -sL -m 600 -o bldg.json "https://data.sfgov.org/resource/ynuv-fyni.json?\$select=shape,hgt_median_m,hgt_maxcm,gnd_min_m&\$limit=250000"
+# towers and building parts newer than the LiDAR survey
+overpass tall.json '[out:json][timeout:120];(way["building"]["height"~"^([4-9][0-9]|[1-9][0-9][0-9])(\\.[0-9]+)?( m)?$"](37.70,-122.53,37.84,-122.35);way["building:part"]["height"~"^([3-9][0-9]|[1-9][0-9][0-9])(\\.[0-9]+)?( m)?$"](37.70,-122.53,37.84,-122.35);relation["building"]["height"~"^([4-9][0-9]|[1-9][0-9][0-9])"](37.70,-122.53,37.84,-122.35););out geom tags;'
+overpass roads.json "[out:json][timeout:150];way[\"highway\"~\"^(motorway|trunk|primary|secondary)\$\"]($BBOX);out geom;"
+overpass bridges.json "[out:json][timeout:90];way[\"bridge\"][\"name\"~\"Golden Gate Bridge|Bay Bridge|San Francisco.Oakland\"]($BBOX);out geom tags;"
+overpass bridges2.json '[out:json][timeout:90];(way["bridge:name"~"Bay Bridge|Golden Gate"](37.78,-122.50,37.84,-122.34);nwr["man_made"~"tower|bridge|pier"](37.805,-122.485,37.835,-122.47);nwr["man_made"~"tower|bridge"](37.78,-122.40,37.83,-122.34););out geom tags;'
+# reference only: landmark positions and ferry routes are baked into src/scripts/topo.js
+overpass ferry.json '[out:json][timeout:90];way["route"="ferry"](37.70,-122.53,37.84,-122.35);out geom tags;'

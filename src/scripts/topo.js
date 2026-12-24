@@ -1,0 +1,493 @@
+// Topographic San Francisco: a WebGL2 flight over real terrain, bathymetry and ~165k LiDAR-height buildings,
+// driven by scroll. Data comes from /topo/sfdata.json (built by tools/topo); no rendering library, just earcut for roofs.
+// Sections in <main> are the waypoints, in order; SHOT below holds one camera per section.
+import earcut from 'earcut';
+
+export async function startTopo(){
+
+const cv=document.getElementById('gl'),loadEl=document.getElementById('load');
+const gl=cv.getContext('webgl2',{antialias:true,powerPreference:'high-performance'});
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches,coarse=matchMedia('(pointer: coarse)').matches;
+if(!gl||typeof DecompressionStream==='undefined'){cv.remove();loadEl.textContent='This map needs WebGL 2.';return}
+
+// ---------- data ----------
+let R;try{R=await (await fetch('/topo/sfdata.json')).json()}catch(e){loadEl.textContent='Map data could not load.';return}
+const M=R.meta,CELL=M.cell,NX=M.nx,NZ=M.nz,X0=M.x0,Z0=M.z0,X1=X0+(NX-1)*CELL,Z1=Z0+(NZ-1)*CELL;
+async function unz(b64){const s=atob(b64),n=s.length,u=new Uint8Array(n);for(let i=0;i<n;i++)u[i]=s.charCodeAt(i);
+  return new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}
+function i16(u){const n=u.length>>1,o=new Int16Array(n);for(let i=0;i<n;i++)o[i]=(u[i]|(u[n+i]<<8))<<16>>16;return o}
+const toXZ=(lat,lon)=>[(lon-M.lon0)*M.mx,-(lat-M.lat0)*M.my];
+const toLL=(x,z)=>[M.lat0-z/M.my,M.lon0+x/M.mx];
+
+const dq=i16(await unz(R.dem));const DEM=new Float32Array(NX*NZ);for(let i=0;i<DEM.length;i++)DEM[i]=dq[i]/10;
+function elev(x,z){let fi=(x-X0)/CELL,fj=(z-Z0)/CELL;fi=Math.max(0,Math.min(NX-1.001,fi));fj=Math.max(0,Math.min(NZ-1.001,fj));
+  const i=fi|0,j=fj|0,a=fi-i,b=fj-j,k=j*NX+i;return DEM[k]*(1-a)*(1-b)+DEM[k+1]*a*(1-b)+DEM[k+NX]*(1-a)*b+DEM[k+NX+1]*a*b}
+const land=(x,z)=>Math.max(0,elev(x,z));
+
+// ---------- GL helpers ----------
+function sh(t,s){const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(x));return x}
+function prog(v,f,names){const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,v));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,f));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))console.error(gl.getProgramInfoLog(p));const U={};names.forEach(n=>U[n]=gl.getUniformLocation(p,n));return{p,U}}
+const COMMON=`uniform mat4 PV;uniform vec3 cam;uniform vec3 bg;uniform vec2 fogR;uniform vec4 bnd;uniform vec4 hit;uniform vec4 clk;uniform vec4 foc;uniform float tod,tim;
+vec3 sunL(){return normalize(mix(vec3(-.55,.8,-.35),vec3(-.93,.2,.18),smoothstep(0.,.45,tod)));}
+float dayF(){return 1.-smoothstep(.42,.78,tod);}
+float nightF(){return smoothstep(.48,.86,tod);}
+vec3 sunC(){return mix(vec3(1.),vec3(1.,.68,.45),smoothstep(.1,.42,tod));}
+float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float vnoise(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1.,0.)),u.x),mix(h21(i+vec2(0.,1.)),h21(i+1.),u.x),u.y);}
+float edgeA(vec2 p){vec2 d=min(p-bnd.xy,bnd.zw-p);return smoothstep(0.,1100.,min(d.x,d.y));}
+vec3 fogit(vec3 c,vec3 w){float f=smoothstep(fogR.x,fogR.y,distance(w,cam));return mix(c,bg,f*.9);}
+float spot(vec2 p){float d=distance(p,hit.xy)/hit.z;return exp(-d*d)*hit.w;}
+float ripple(vec2 p){if(clk.z<0.)return 0.;float r=clk.z*clk.w,d=distance(p,clk.xy);return exp(-abs(d-r)/(clk.w*.06))*exp(-clk.z*1.1);}
+float focus(vec2 p){return (1.-smoothstep(foc.z*.5,foc.z,distance(p,foc.xy)))*foc.w;}
+const vec3 INK=vec3(.95,.99,.98),ACC=vec3(1.,.42,.29);`;
+
+// terrain: positions come from gl_VertexID, so the attribute is just elevation + gradient
+const T=prog(`#version 300 es
+in float e;in vec2 g;uniform mat4 PV;uniform ivec2 N;uniform vec2 O;uniform float C,EX;out vec3 wp;out float el;out vec3 nr;
+void main(){int i=gl_VertexID%N.x,j=gl_VertexID/N.x;vec2 xz=O+vec2(float(i),float(j))*C;float y=max(e,0.);
+  wp=vec3(xz.x,y*EX,xz.y);el=e;nr=normalize(vec3(-g.x*EX,1.,-g.y*EX));gl_Position=PV*vec4(wp,1.);}`,
+`#version 300 es
+precision highp float;in vec3 wp;in float el;in vec3 nr;out vec4 o;${COMMON}
+float ln(float v,float w){float f=max(fwidth(v),1e-5);return (1.-min(abs(fract(v-.5)-.5)/f/w,1.))*(1.-smoothstep(.22,.55,f));}
+void main(){
+  vec3 L=sunL();float sh=clamp(dot(nr,L),0.,1.),D=dayF(),Nn=nightF();
+  vec3 lc=mix(vec3(.07,.27,.31),vec3(.15,.45,.47),smoothstep(0.,260.,el))*(vec3(.62)+.6*sh*D*sunC())*mix(1.,.3,Nn);
+  vec3 wc=mix(vec3(.05,.2,.24),vec3(.025,.12,.16),smoothstep(0.,40.,-el))*mix(1.,.38,Nn);
+  {vec3 V=normalize(cam-wp);float n1=vnoise(wp.xz*.011+vec2(tim*.05,tim*.03)),n2=vnoise(wp.xz*.043-vec2(tim*.09,tim*.06));
+   vec3 wn=normalize(vec3((n1-.5)*.5+(n2-.5)*.3,1.,(vnoise(wp.xz*.013+tim*.04)-.5)*.5));
+   wc+=sunC()*pow(max(dot(reflect(-L,wn),V),0.),40.)*D*.55+vec3(.015,.04,.05)*n2*(1.-Nn);}
+  float fw=max(fwidth(el),1e-3);float lm=smoothstep(-fw,fw,el);
+  vec3 c=mix(wc,lc,lm);
+  float s=spot(wp.xz),r=ripple(wp.xz),fo=focus(wp.xz);
+  float minor=ln(el/10.,1.),major=ln(el/50.,1.4),coast=1.-min(abs(el)/fw/1.3,1.);
+  float a=lm*(minor*(.22+.25*s+.12*fo)+major*(.55+.3*s))+(1.-lm)*ln(el/10.,1.)*.16+coast*.85;
+  a=min(a+r*.7*(minor+major+coast*.5),1.);
+  vec3 col=mix(mix(INK,vec3(.4,.66,.7),Nn),ACC,clamp(s*1.2+r,0.,1.));
+  c=mix(c,col,a*(1.-.4*Nn*(1.-s)));
+  c=fogit(c,wp);o=vec4(mix(bg,c,edgeA(wp.xz)),1.);}`,
+['PV','cam','bg','fogR','bnd','hit','clk','foc','tod','tim','N','O','C','EX']);
+
+// buildings: Int16 x4 = x*2, z*2, base*4, height*4 (0 on the bottom ring)
+const B=prog(`#version 300 es
+in vec4 a;uniform mat4 PV;uniform float EX,grow;uniform vec2 go;out vec3 wp;out float hy;out float hb;
+void main(){vec2 xz=a.xy*.5;float d=floor(distance(xz,go)/160.)*160.;float g=clamp(grow*1.4-d/7000.,0.,1.);g=g*g*(3.-2.*g);
+  float y=(a.z+a.w*g)*.25;hy=y;hb=a.w*g*.25;wp=vec3(xz.x,y*EX,xz.y);gl_Position=PV*vec4(wp,1.);}`,
+`#version 300 es
+precision highp float;in vec3 wp;in float hy;in float hb;out vec4 o;uniform float coral;${COMMON}
+void main(){
+  float cat=floor(coral+.5),co=float(cat==1.),crown=float(cat==2.),su=float(cat==3.),lk=float(cat==4.);
+  vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cam-wp)<0.)n=-n;
+  vec3 L=sunL();float sh=clamp(dot(n,L),0.,1.),D=dayF(),Nn=nightF();float roof=step(.7,n.y);
+  vec3 base=mix(vec3(.34,.62,.62),vec3(.6,.84,.81),roof);
+  vec3 c=base*(vec3(.5)+.62*sh*D*sunC())*mix(1.,.2,Nn);
+  float f=max(fwidth(hy/10.),1e-5);float band=(1.-min(abs(fract(hy/10.-.5)-.5)/f,1.))*(1.-roof)*(1.-smoothstep(.2,.5,f));
+  c=mix(c,vec3(.08,.3,.34)*mix(1.,.3,Nn),band*.45);
+  if(Nn>0.){vec2 tg=normalize(vec2(-n.z,n.x)+1e-4);vec2 q=vec2(dot(wp.xz,tg)/3.2,hb/3.6),ce=floor(q),fr=fract(q);
+    float seed=h21(ce+floor(n.xz*9.)*17.3);float on=step(seed,.34+.25*h21(floor(wp.xz/90.)))*step(.6,q.y);
+    float win=step(.2,fr.x)*step(fr.x,.8)*step(.3,fr.y)*step(fr.y,.75);vec2 fq=fwidth(q);float far=smoothstep(.3,.9,max(fq.x,fq.y));
+    vec3 wcol=mix(vec3(1.,.76,.44),vec3(.82,.9,1.),step(.86,h21(ce+3.7)));
+    if(lk>0.)c=vec3(.9,.89,.84)*(vec3(.5)+.6*sh*D*sunC())*mix(1.,.5,Nn)+vec3(.26,.2,.12)*Nn*(1.-roof*.4);  // pale stone, floodlit after dark
+    c+=wcol*mix(win*on,.14,far)*(1.-roof)*Nn*1.15*(1.-co)*(1.-crown)*(1.-su)*(1.-lk*.4);}
+  else if(lk>0.)c=vec3(.9,.89,.84)*(vec3(.5)+.6*sh*D*sunC());
+  float s=spot(wp.xz),r=ripple(wp.xz),fo=focus(wp.xz);
+  if(su>0.){vec3 sc=mod(floor(hb/(298./7.)),2.)<.5?ACC:vec3(.95,.95,.92);c=sc*(vec3(.52)+.6*sh*D*sunC())*mix(1.,.32,Nn);}
+  if(crown>0.){ // Salesforce Tower crown: perforated aluminium scrim, Jim Campbell's LED piece after dark
+    vec2 tg=normalize(vec2(-n.z,n.x)+1e-4);vec2 q=vec2(dot(wp.xz,tg)/2.4,hy/2.4);vec2 g=abs(fract(q)-.5)/max(fwidth(q),1e-4);
+    float lat=(1.-min(min(g.x,g.y)/1.2,1.))*(1.-smoothstep(.25,.6,max(fwidth(q).x,fwidth(q).y)));
+    c=mix(c*1.25+.04,INK*mix(1.,.35,Nn),lat*.45);
+    float led=.35+.65*vnoise(vec2(q.x*.18+tim*.15,q.y*.25-tim*.5));c+=vec3(.86,.93,1.)*led*Nn*.95;}
+  vec3 cc=(ACC*(.62+.5*sh*D)+roof*.08)*mix(1.,1.15,Nn);
+  c=mix(c,cc,clamp(co+s*.85+r*.6+fo*.18,0.,1.));
+  c=fogit(c,wp);o=vec4(mix(bg,c,edgeA(wp.xz)),1.);}`,
+['PV','cam','bg','fogR','bnd','hit','clk','foc','tod','tim','EX','grow','go','coral']);
+
+// lines: roads + bridge cables. vec4 = x, y(m above sea), z, alpha
+const LN=prog(`#version 300 es
+in vec4 a;uniform mat4 PV;uniform vec3 cam;uniform float EX,lift;out vec3 wp;out float al;
+void main(){wp=vec3(a.x,a.y*EX+lift,a.z);al=a.w;gl_Position=PV*vec4(wp+(cam-wp)*.003,1.);}`,
+`#version 300 es
+precision highp float;in vec3 wp;in float al;out vec4 o;uniform vec3 col;uniform float am;${COMMON}
+void main(){vec3 c=mix(col,ACC,clamp(spot(wp.xz)*.9,0.,1.));float f=smoothstep(fogR.x,fogR.y,distance(wp,cam));o=vec4(c,min(1.,al*am)*(1.-f*.85)*edgeA(wp.xz));}`,
+['PV','cam','bg','fogR','bnd','hit','clk','foc','tod','tim','EX','lift','col','am']);
+// points: cars, ferries, aviation lights. a = x, y(m), z, size px; c = rgba
+const PT=prog(`#version 300 es
+in vec4 a;in vec4 c;uniform mat4 PV;uniform vec3 cam;uniform float EX,ps;out vec4 col;out vec3 wp;
+void main(){wp=vec3(a.x,a.y*EX,a.z);gl_Position=PV*vec4(wp+(cam-wp)*.002,1.);gl_PointSize=a.w*ps;col=c;}`,
+`#version 300 es
+precision highp float;in vec4 col;in vec3 wp;out vec4 o;${COMMON}
+void main(){vec2 d=gl_PointCoord*2.-1.;float r=dot(d,d);if(r>1.)discard;float f=smoothstep(fogR.x,fogR.y,distance(wp,cam));o=vec4(col.rgb,col.a*(1.-r)*(1.-f*.8)*edgeA(wp.xz));}`,
+['PV','cam','bg','fogR','bnd','hit','clk','foc','tod','tim','EX','ps']);
+// fog: camera-facing soft puffs, instanced. a = x, y, z, size; b = alpha, seed
+const FG=prog(`#version 300 es
+in vec2 q;in vec4 a;in vec3 b;uniform mat4 PV;uniform vec3 cR,cU;uniform float EX;out vec2 uv;out float al,sd,gy;out vec3 wp;
+void main(){uv=q;al=b.x;sd=b.y;gy=b.z*EX;vec3 c=vec3(a.x,a.y*EX,a.z);wp=c+(cR*q.x+cU*q.y*.34)*a.w;gl_Position=PV*vec4(wp,1.);}`,
+`#version 300 es
+precision highp float;in vec2 uv;in float al,sd,gy;in vec3 wp;out vec4 o;uniform vec3 fcol;${COMMON}
+void main(){float r=length(uv);if(r>1.)discard;float n=vnoise(uv*2.3+sd*17.)*.6+vnoise(uv*5.1+sd*9.+tim*.06)*.4;
+  float m=smoothstep(1.,.2,r)*smoothstep(.22,.72,n)*smoothstep(gy,gy+45.,wp.y);o=vec4(fcol,m*al*edgeA(wp.xz));}`,
+['PV','cam','bg','fogR','bnd','hit','clk','foc','tod','tim','EX','cR','cU','fcol']);
+
+// ---------- terrain mesh ----------
+const STEP=coarse?2:1;
+const tAttr=new Float32Array(NX*NZ*3);
+for(let j=0;j<NZ;j++)for(let i=0;i<NX;i++){const k=j*NX+i,h=v=>Math.max(0,v);
+  const l=DEM[j*NX+Math.max(0,i-STEP)],r=DEM[j*NX+Math.min(NX-1,i+STEP)],u=DEM[Math.max(0,j-STEP)*NX+i],d=DEM[Math.min(NZ-1,j+STEP)*NX+i];
+  tAttr[k*3]=DEM[k];tAttr[k*3+1]=(h(r)-h(l))/(2*STEP*CELL);tAttr[k*3+2]=(h(d)-h(u))/(2*STEP*CELL)}
+const tIdx=[];for(let j=0;j+STEP<NZ;j+=STEP)for(let i=0;i+STEP<NX;i+=STEP){const a=j*NX+i,b=a+STEP,c=a+STEP*NX,d=c+STEP;tIdx.push(a,c,b,b,c,d)}
+const tI=new Uint32Array(tIdx);
+const tVao=gl.createVertexArray();gl.bindVertexArray(tVao);
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,tAttr,gl.STATIC_DRAW);
+let loc=gl.getAttribLocation(T.p,'e');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,1,gl.FLOAT,false,12,0);
+loc=gl.getAttribLocation(T.p,'g');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,12,4);
+gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,tI,gl.STATIC_DRAW);
+
+// ---------- landmarks (positions from OpenStreetMap) ----------
+const GG_S=[[37.8140578,-122.477758],[37.8140348,-122.4780687]],GG_N=[[37.825546,-122.4791003],[37.825523,-122.479411]];
+const BAYT=[[37.7908052,-122.3859886],[37.7956457,-122.3807966],[37.8008518,-122.3752397],[37.8056881,-122.3700471]],SAS=[37.8152666,-122.3583708];
+const SUTRO=toXZ(37.75524,-122.4529);
+const LM=[
+ {n:'Golden Gate Bridge',ll:[37.8199,-122.4786],h:227,cap:'towers 227 m',t:1,hot:'lab'},
+ {n:'Sutro Tower',ll:[37.75524,-122.4529],h:298,cap:'298 m',t:1,hot:'writing'},
+ {n:'Twin Peaks',ll:[37.75241,-122.44759],peak:1,t:1,hot:'writing'},
+ {n:'Salesforce Tower',ll:[37.78978,-122.39691],h:326,cap:'326 m',t:1,hot:'projects'},
+ {n:'Transamerica Pyramid',ll:[37.79517,-122.40279],h:260,cap:'260 m',t:2,hot:'projects'},
+ {n:'Coit Tower',ll:[37.80238,-122.40583],h:64,cap:'Telegraph Hill',t:2,hot:'projects'},
+ {n:'Ferry Building',ll:[37.79549,-122.39428],h:75,cap:'clock tower',t:1,hot:'projects'},
+ {n:'Bay Bridge',ll:[37.7983,-122.3781],h:160,cap:'west span',t:1,hot:'projects'},
+ {n:'Alcatraz',ll:[37.82673,-122.423],h:40,t:1},
+ {n:'Yerba Buena Island',ll:[37.8112,-122.36588],peak:1,t:2},
+ {n:'Treasure Island',ll:[37.82376,-122.37099],t:2},
+ {n:'Mount Davidson',ll:[37.73826,-122.4533],peak:1,t:2},
+ {n:'Hawk Hill',ll:[37.82855,-122.49877],peak:1,t:2,hot:'lab'},
+ {n:'Fort Point',ll:[37.81051,-122.4771],t:2,hot:'lab'},
+ {n:'Palace of Fine Arts',ll:[37.80292,-122.44839],h:48,t:2},
+ {n:'City Hall',ll:[37.77928,-122.41923],h:30,t:2},
+ {n:'Oracle Park',ll:[37.77865,-122.38958],h:30,t:2},
+ {n:'Golden Gate Park',ll:[37.7694,-122.48202],area:1,t:1},
+ {n:'Presidio',ll:[37.79892,-122.46618],area:1,t:1},
+ {n:'Ocean Beach',ll:[37.75616,-122.51049],area:1,t:1},
+ {n:'Lands End',ll:[37.78385,-122.50426],area:1,t:2},
+ {n:'Lake Merced',ll:[37.7197,-122.4937],area:1,t:2},
+ {n:'San Francisco Bay',ll:[37.812,-122.405],area:1,t:1},
+ {n:'Pacific Ocean',ll:[37.79,-122.521],area:1,t:1},
+];
+const labEl=document.getElementById('labels');
+LM.forEach(L=>{let[x,z]=toXZ(...L.ll);
+  if(L.peak){let best=-1e9,bx=x,bz=z;for(let dz=-300;dz<=300;dz+=12)for(let dx=-300;dx<=300;dx+=12){if(dx*dx+dz*dz>90000)continue;const e=elev(x+dx,z+dz);if(e>best){best=e;bx=x+dx;bz=z+dz}}x=bx;z=bz;L.cap=Math.round(best)+' m elev'}
+  L.x=x;L.z=z;L.g=land(x,z);
+  const d=document.createElement('div');d.className='lm'+(L.area?' area':'')+(L.t>1?' minor':'');
+  d.innerHTML=L.area?`<span>${L.n}</span>`:`<i></i><span>${L.n}${L.cap?`<small>${L.cap}</small>`:''}</span>`;labEl.appendChild(d);L.el=d;L.vis=0;L.occ=0});
+
+// ---------- roads + bridges as lines ----------
+const lineV=[];   // x,y,z,alpha pairs (GL_LINES)
+const LANES=[];   // traffic lanes: p = x,z,y triplets, c = cumulative metres, fixed y for bridge decks
+function mkLane(pts,yf,w){const p=new Float32Array(pts.length*3),c=new Float32Array(pts.length);let L=0;
+  pts.forEach((q,i)=>{if(i)L+=Math.hypot(q[0]-pts[i-1][0],q[1]-pts[i-1][1]);p[i*3]=q[0];p[i*3+1]=q[1];p[i*3+2]=yf?yf(q[0],q[1]):0;c[i]=L});
+  if(L>60)LANES.push({p,c,len:L,y:!!yf,w:L*w})}
+{const rc=new Uint16Array((await unz(R.rc)).buffer),rk=await unz(R.rk),rv=i16(await unz(R.rv));const AL=[.42,.34,.26,.15];
+ let p=0;for(let r=0;r<rc.length;r++){const n=rc[r],al=AL[rk[r]];let x=0,z=0,px,pz;const lp=[];
+  for(let k=0;k<n;k++){x+=rv[(p+k)*2]*.5;z+=rv[(p+k)*2+1]*.5;lp.push([x,z]);
+    if(k){const L=Math.hypot(x-px,z-pz),s=Math.max(1,Math.ceil(L/22));for(let q=0;q<s;q++){const ax=px+(x-px)*q/s,az=pz+(z-pz)*q/s,bx=px+(x-px)*(q+1)/s,bz=pz+(z-pz)*(q+1)/s;lineV.push(ax,land(ax,az)+2,az,al,bx,land(bx,bz)+2,bz,al)}}
+    px=x;pz=z}
+  if(rk[r]<3)mkLane(lp,null,[1,.7,.32][rk[r]]);p+=n}}
+const roadCount=lineV.length/4;
+// bridge geometry (positions from OSM; deck heights approximate)
+const bridgeV=[];const prisms=[];  // prisms: {ring:[[x,z]..], base:[..per vertex], h, coral}
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]],add=(a,b)=>[a[0]+b[0],a[1]+b[1]],mul=(a,s)=>[a[0]*s,a[1]*s],nrm=a=>{const l=Math.hypot(a[0],a[1]);return[a[0]/l,a[1]/l]},mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
+function cable(pts){for(let i=0;i+1<pts.length;i++)bridgeV.push(...pts[i],.9,...pts[i+1],.9)}
+function span(A,B,yA,yB,sag,n,deckY,susp){const out=[];for(let i=0;i<=n;i++){const u=i/n,x=A[0]+(B[0]-A[0])*u,z=A[1]+(B[1]-A[1])*u,y=yA+(yB-yA)*u-sag*4*u*(1-u);out.push([x,y,z]);
+  if(susp&&i>0&&i<n){bridgeV.push(x,y,z,.45,x,deckY(x,z),z,.45)}}cable(out)}
+function deck(path,yf,w,th){for(let i=0;i+1<path.length;i++){const a=path[i],b=path[i+1],d=nrm(sub(b,a)),q=[-d[1]*w/2,d[0]*w/2];
+  const ring=[add(a,q),sub(a,q),sub(b,q),add(b,q)];prisms.push({ring,base:ring.map(p=>yf(p[0],p[1])-th),h:th,coral:1})}}
+function line(A,B,n){const o=[];for(let i=0;i<=n;i++)o.push(add(A,mul(sub(B,A),i/n)));return o}
+{ // Golden Gate: cables hang between the OSM tower legs
+  const S=GG_S.map(p=>toXZ(...p)),N=GG_N.map(p=>toXZ(...p));const ax=nrm(sub(mid(...N),mid(...S)));
+  const s0=toXZ(37.8081,-122.4765),n0=toXZ(37.8295,-122.4797),n1=toXZ(37.8323,-122.4807);
+  const sC=mid(...S),nC=mid(...N),spanL=Math.hypot(...sub(nC,sC));
+  const dY=(x,z)=>{const u=((x-sC[0])*ax[0]+(z-sC[1])*ax[1])/spanL;const b=u>0&&u<1?Math.sin(Math.PI*u)*5:0;return Math.max(land(x,z)+1,63+b)};
+  for(let s=0;s<2;s++){const a=S[s],b=N[s],aA=sub(a,mul(ax,343)),bA=add(b,mul(ax,343));
+    span(aA,a,dY(...aA)+1,224,10,24,dY,1);span(a,b,224,224,154,90,dY,1);span(b,bA,224,dY(...bA)+1,10,24,dY,1)}
+  deck([...line(s0,n0,60),n1],dY,27,7);mkLane([...line(s0,n0,60),n1],(x,z)=>dY(x,z)+1.5,3)}
+{ // Bay Bridge west span: two suspension bridges sharing a centre anchorage
+  const Tt=BAYT.map(p=>toXZ(...p)),ax=nrm(sub(Tt[3],Tt[0])),pp=[-ax[1],ax[0]];
+  const st=toXZ(37.78558,-122.39158),en=toXZ(37.80806,-122.36726),A=mid(Tt[1],Tt[2]);
+  const dY=(x,z)=>{const s=(x-st[0])*ax[0]+(z-st[1])*ax[1];const t=Math.min(1,Math.max(0,s/650));return Math.max(land(x,z)+2,(land(...st)+14)*(1-t*t*(3-2*t))+62*(t*t*(3-2*t)))};
+  for(const sd of[-12,12]){const o=mul(pp,sd),T_=Tt.map(t=>add(t,o)),a0=add(sub(Tt[0],mul(ax,354)),o),a1=add(A,o),a2=add(add(Tt[3],mul(ax,354)),o);
+    span(a0,T_[0],dY(...a0)+2,156,8,18,dY,1);span(T_[0],T_[1],156,156,88,50,dY,1);span(T_[1],a1,156,dY(...a1)+4,8,18,dY,1);
+    span(a1,T_[2],dY(...a1)+4,156,8,18,dY,1);span(T_[2],T_[3],156,156,88,50,dY,1);span(T_[3],a2,156,dY(...a2)+2,8,18,dY,1)}
+  prisms.push({ring:[[-14,-10],[14,-10],[14,10],[-14,10]].map(p=>add(A,[p[0]*ax[0]-p[1]*ax[1],p[0]*ax[1]+p[1]*ax[0]])),base:[0,0,0,0],h:66,coral:1});
+  deck(line(st,en,60),dY,30,9);mkLane(line(st,en,60),(x,z)=>dY(x,z)+1.5,3);
+  // east span (self-anchored suspension) off Yerba Buena Island, clipped at the map edge
+  const e0=toXZ(37.8143878,-122.3604463),e1=toXZ(37.8221892,-122.327757),ea=nrm(sub(e1,e0)),sT=toXZ(...SAS);const eY=()=>50;
+  const ePath=line(e0,e1,80).filter(p=>p[0]<X1-40);deck(ePath,eY,40,6);mkLane(ePath,()=>51.5,2);
+  const w0=add(sT,mul(ea,-180)),w1=add(sT,mul(ea,385));for(const sd of[-8,8]){const o=[-ea[1]*sd,ea[0]*sd];span(add(w0,o),add(sT,o),52,158,18,24,eY,1);span(add(sT,o),add(w1,o),158,52,30,40,eY,1)}}
+const bridgeCount=bridgeV.length/4;
+function lanePos(L,s){let lo=0,hi=L.c.length-1;while(hi-lo>1){const m=(lo+hi)>>1;if(L.c[m]<=s)lo=m;else hi=m}
+  const u=Math.min(1,Math.max(0,(s-L.c[lo])/Math.max(1e-6,L.c[hi]-L.c[lo]))),x=L.p[lo*3]+(L.p[hi*3]-L.p[lo*3])*u,z=L.p[lo*3+1]+(L.p[hi*3+1]-L.p[lo*3+1])*u;
+  return[x,L.y?L.p[lo*3+2]+(L.p[hi*3+2]-L.p[lo*3+2])*u:land(x,z)+2.5,z]}
+const laneW=LANES.reduce((a,l)=>a+l.w,0),rnd=Math.random;
+function pickLane(){let r=rnd()*laneW;for(const l of LANES){r-=l.w;if(r<=0)return l}return LANES[0]}
+const CARS=[...Array(coarse?500:1500)].map(()=>{const l=pickLane();return{l,s:rnd()*l.len,d:rnd()<.5?1:-1,v:45+rnd()*40}});
+const FERRY=[["Sausalito - San Francisco Pier 41",[-3310,-9558,-3309,-9541,-3301,-9522,-3286,-9506,-440,-7143,351,-6395,746,-6020,1932,-4897,2186,-4661,2276,-4549,2308,-4512,2337,-4472,2423,-4379,2425,-4374,2425,-4370,2422,-4366]],["Alcatraz - Pier 33 Alcatraz Landing",[3156,-4103,3165,-4105,3173,-4111,3187,-4130,3209,-4176,3220,-4227,3223,-4264,3221,-4302,3219,-4338,3212,-4375,3203,-4407,3182,-4454,3140,-4531,3093,-4603,3037,-4677,2878,-4856,1949,-6063,1866,-6179,1797,-6242,1732,-6282,1711,-6291,1702,-6291,1693,-6290,1690,-6289]],["Larkspur - San Francisco Ferry Building",[-6024,-19394,-6019,-19398,-6014,-19401,-6006,-19401,-5999,-19401,-5992,-19398,-5929,-19316,-5861,-19260,-5648,-19166,-5444,-19096,-5198,-18963,-5030,-18760,-4981,-18724,-4695,-18632,-4453,-18476,-4339,-18449,-4085,-18505,-3810,-18483,-3590,-18435,-3353,-18365,-2945,-18194,-2442,-17876,-1880,-17315,1933,-12521,1992,-12443,2041,-12366,2061,-12316,2075,-12265,3956,-5850,3971,-5777,3987,-5713,4534,-3958,4542,-3919,4539,-3882,4478,-3474,4464,-3421,4445,-3369,4196,-2966,4178,-2952,4155,-2950,4133,-2959,4126,-2977]],["Angel Island - San Francisco Ferry Building",[414,-10955,394,-10958,381,-10959,367,-10960,284,-10977,264,-11002,244,-11041,245,-11082,256,-11126,312,-11208,436,-11376,661,-11513,927,-11552,1256,-11525,1516,-11474,1809,-11346,2093,-11086,2421,-10747,2557,-10502,2603,-10424,3943,-5848,3952,-5741,3965,-5706,4510,-3952,4517,-3916,4516,-3882,4456,-3485,4448,-3435,4440,-3415,4179,-2980,4168,-2969,4154,-2967,4139,-2967,4126,-2977]],["Tiburon - San Francisco Ferry Building",[-1361,-11403,-1366,-11399,-1366,-11397,-1366,-11394,-1364,-11392,-1354,-11385,-1298,-11349,-1269,-11316,-1250,-11276,-1224,-11213,-961,-10106,-946,-10041,-924,-9979,-454,-8850,-390,-8697,-303,-8538,-205,-8400,-99,-8276,55,-8165,3858,-5855,3897,-5824,3931,-5789,3960,-5750,3981,-5711,4522,-3956,4529,-3919,4529,-3882,4465,-3476,4451,-3424,4426,-3378,4183,-2976,4169,-2965,4154,-2962,4138,-2964,4126,-2977]],["Sausalito - San Francisco Ferry Building",[-3310,-9558,-3302,-9542,-3288,-9528,-3268,-9518,-29,-8201,52,-8160,3855,-5851,3893,-5821,3927,-5786,3956,-5747,3976,-5709,4528,-3957,4534,-3919,4534,-3882,4472,-3474,4459,-3421,4438,-3371,4192,-2970,4175,-2956,4155,-2954,4135,-2960,4126,-2977]],["Vallejo - San Francisco Ferry Building",[15576,-36622,15560,-36623,15544,-36620,15529,-36615,15507,-36601,15480,-36567,15465,-36516,15461,-36471,15484,-36411,15546,-36319,15657,-36176,16035,-35756,16413,-35201,17204,-34087,17293,-33899,17306,-33691,17242,-33493,17108,-33332,16925,-33231,14278,-32155,10039,-31341,9373,-31070,5945,-28926,5279,-28375,-75,-21729,-253,-21396,-331,-21028,-301,-20652,-87,-20176,962,-18685,1148,-18217,2070,-12263,3950,-5849,3957,-5775,3970,-5707,4516,-3953,4523,-3918,4522,-3882,4460,-3477,4434,-3315,4403,-3210,4306,-2852,4304,-2846,4300,-2837,4298,-2833,4288,-2823,4272,-2810,4270,-2807,4269,-2804,4269,-2800]],["Richmond - San Francisco Ferry Building",[4269,-2800,4270,-2804,4272,-2807,4303,-2829,4308,-2834,4312,-2843,4484,-3473,4545,-3882,4548,-3920,4540,-3960,3992,-5716,3976,-5779,3962,-5851,2081,-12266,2072,-12318,2073,-12375,2086,-12431,3413,-14712,3492,-14867,3609,-14996,3756,-15091,3923,-15143,4097,-15151,6656,-14740,6708,-14737,6821,-14755,6921,-14806,7001,-14884,7054,-14982,7075,-15092,7091,-15431]],["San Francisco Pier 41 - San Francisco Ferry Building",[4300,-2760,4299,-2773,4301,-2785,4305,-2796,4311,-2816,4451,-3329,4455,-3348,4456,-3373,4441,-3429,4421,-3473,4204,-3909,4031,-4093,3869,-4259,3710,-4398,3571,-4510,3397,-4643,3257,-4737,3040,-4832,2762,-4876,2715,-4881,2666,-4883,2601,-4868,2541,-4846,2479,-4818,2421,-4782,2386,-4743,2362,-4703,2342,-4653,2338,-4623,2339,-4600,2342,-4560,2358,-4502,2369,-4483,2447,-4404,2452,-4398,2454,-4390,2450,-4384]],["Alameda Main Street - San Francisco Ferry Building",[4330,-2720,4333,-2731,4338,-2741,4348,-2749,4387,-2763,4423,-2770,4467,-2769,4505,-2760,4973,-2570,5043,-2551,5115,-2540,5185,-2537,5266,-2543,5345,-2556,8448,-3358,8651,-3400,8857,-3398,9029,-3362,11829,-2486,11906,-2479,12702,-2479,12736,-2471,12765,-2454,12790,-2430,12806,-2399,12814,-2344]],["Harbor Bay - San Francisco Ferry Building",[4300,-2760,4301,-2772,4304,-2784,4318,-2798,4344,-2808,4372,-2812,4397,-2811,4425,-2804,4511,-2776,4980,-2587,5277,-2465,5345,-2431,16070,3735,16078,3741]],["Oakland Jack London Square - San Francisco Ferry Building",[4330,-2720,4328,-2731,4334,-2744,4345,-2753,4385,-2769,4423,-2775,4467,-2774,4507,-2765,4975,-2576,5044,-2557,5116,-2546,5183,-2543,5264,-2550,5344,-2563,8446,-3365,8651,-3406,8858,-3404,9030,-3369,11830,-2492,11907,-2486,12702,-2486,12780,-2487,12843,-2490,12872,-2492,12987,-2503,13924,-2676,13970,-2691,14023,-2718,14053,-2726,14074,-2721]],["Alameda Seaplane - San Francisco Ferry Building",[12398,-794,12396,-787,12384,-776,12355,-768,11969,-791,11908,-781,11821,-728,11520,-480,11377,-436,11208,-429,9712,-652,5365,-2473,5108,-2625,4587,-2843,4450,-2864,4393,-2831,4359,-2828,4329,-2817,4312,-2802,4303,-2785,4300,-2773,4300,-2760]],["Treasure Island - San Francisco Ferry Building",[4126,-2977,4136,-2962,4154,-2957,4172,-2960,4188,-2973,4431,-3375,4441,-3389,5847,-5114,5858,-5126,5871,-5129,5883,-5123]]];
+const BOATS=FERRY.map(([n,v],i)=>{const pts=[];for(let k=0;k<v.length;k+=2)pts.push([v[k],v[k+1]]);const before=LANES.length;mkLane(pts,()=>1.2,0);const l=LANES.pop();return{l,s:rnd()*l.len,d:i%2?1:-1,v:38+rnd()*12}});
+const AVL=[[13,15.1,298],[13.1,-15.5,298],[-13.6,-.2,298],[13,15.1,232],[13.1,-15.5,232],[-13.5,-.1,232]].map(([a,b,h])=>[SUTRO[0]+a,SUTRO[1]+b,h]).concat([...GG_S.concat(GG_N).map(q=>[...toXZ(...q),227]),...BAYT.map(q=>[...toXZ(...q),160]),[...toXZ(37.78978,-122.39691),326],[...toXZ(37.79517,-122.40279),260],[...toXZ(37.78955,-122.39545),244]]).map(([x,z,h],i)=>({x,z,y:land(x,z)+h+2,i}));
+const NP=CARS.length+BOATS.length+AVL.length,pArr=new Float32Array(NP*8);
+const pVao=gl.createVertexArray();gl.bindVertexArray(pVao);const pBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,pBuf);gl.bufferData(gl.ARRAY_BUFFER,pArr.byteLength,gl.DYNAMIC_DRAW);
+loc=gl.getAttribLocation(PT.p,'a');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,4,gl.FLOAT,false,32,0);
+loc=gl.getAttribLocation(PT.p,'c');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,4,gl.FLOAT,false,32,16);
+const WK=14,wArr=new Float32Array(BOATS.length*WK*8);const wVao=gl.createVertexArray();gl.bindVertexArray(wVao);const wBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,wBuf);gl.bufferData(gl.ARRAY_BUFFER,wArr.byteLength,gl.DYNAMIC_DRAW);
+loc=gl.getAttribLocation(LN.p,'a');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,4,gl.FLOAT,false,0,0);
+// fog: one stream pours through the Golden Gate into the bay, a second bank drifts over the Sunset
+const GGX=toXZ(37.8198,-122.4786)[0];
+const FOG=[...Array(coarse?130:280)].map((_,i)=>({g:i%3===2?1:0,ph:rnd(),lat:rnd()*2-1,alt:rnd(),sz:420+rnd()*420,sd:rnd()}));
+const fArr=new Float32Array(FOG.length*7);const fVao=gl.createVertexArray();gl.bindVertexArray(fVao);
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+loc=gl.getAttribLocation(FG.p,'q');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+const fBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,fBuf);gl.bufferData(gl.ARRAY_BUFFER,fArr.byteLength,gl.DYNAMIC_DRAW);
+loc=gl.getAttribLocation(FG.p,'a');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,4,gl.FLOAT,false,28,0);gl.vertexAttribDivisor(loc,1);
+loc=gl.getAttribLocation(FG.p,'b');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,3,gl.FLOAT,false,28,16);gl.vertexAttribDivisor(loc,1);
+function fogPos(f){if(f.g===0){const x=-8300+f.ph*11100,w=x<GGX?650+(GGX-x)/4600*550:650+(x-GGX)/6000*950;
+    return[x,-5520-Math.max(0,x-GGX)*.03+f.lat*w,(x<GGX?40+f.alt*130:25+f.alt*85),sm(0,.07,f.ph)*(1-sm(.72,1,f.ph))]}
+  const x=-8300+f.ph*5900;return[x,1250+f.lat*2700,30+f.alt*90,sm(0,.1,f.ph)*(1-sm(.5,1,f.ph))*.85]}
+const sm=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
+const TOD=[0,.33,.6,.82,1],FOGD=[.6,1,.45,.85,.5];
+const BGK=[[0,[.055,.227,.267]],[.33,[.13,.2,.235]],[.6,[.065,.1,.16]],[1,[.02,.042,.07]]];
+const bgAt=t=>{for(let i=0;i<BGK.length-1;i++){const[a,A]=BGK[i],[b,B]=BGK[i+1];if(t<=b){const u=(t-a)/(b-a);return A.map((v,k)=>v+(B[k]-v)*u)}}return BGK[BGK.length-1][1]};
+const lineArr=new Float32Array(lineV.length+bridgeV.length);lineArr.set(lineV);lineArr.set(bridgeV,lineV.length);
+const lVao=gl.createVertexArray();gl.bindVertexArray(lVao);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,lineArr,gl.STATIC_DRAW);
+loc=gl.getAttribLocation(LN.p,'a');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,4,gl.FLOAT,false,0,0);
+
+// ---------- camera ----------
+// shots: target (lat,lon,height m), heading (deg, 0 = looking north), pitch below horizon, distance (m)
+const SHOT=[
+ {ll:[37.7765,-122.4385],y:0,hd:38,pt:32,d:13200,f:null},                                  // hero: from over the Pacific, looking NE
+ {ll:[37.8199,-122.4786],y:90,hd:286,pt:13,d:3300,f:{ll:[37.8199,-122.4786],r:1500}},     // Golden Gate, from the bay side
+ {ll:[37.7935,-122.3905],y:90,hd:305,pt:17,d:4300,f:{ll:[37.7935,-122.3930],r:1300},      // Bay Bridge across the foreground, Ferry Building and skyline behind
+  m:{ll:[37.792,-122.393],y:90,hd:236,pt:22,d:6000}},                                        // phones: look down the bridge toward the city
+ {ll:[37.7552,-122.4529],y:380,hd:250,pt:11,d:2700,f:{ll:[37.7545,-122.4515],r:900},      // Sutro Tower close, Twin Peaks below, ocean beyond
+  m:{ll:[37.7542,-122.4495],y:330,hd:262,pt:13,d:3900}},
+ {ll:[37.7705,-122.4400],y:0,hd:0,pt:84,d:21000,f:null},                                  // plan view
+];
+SHOT.forEach(s=>{s.t=toXZ(...s.ll);if(s.f)s.f.xz=toXZ(...s.f.ll)});
+const SHOTM=SHOT.map(s=>{if(!s.m)return s;const o={...s,...s.m};o.t=toXZ(...o.ll);return o});
+const secs=[...document.querySelectorAll('main section')],navA=[...document.querySelectorAll('nav.top ul a')];
+const ring=document.getElementById('ring'),rl=ring.querySelector('span'),hudLL=document.getElementById('ll'),hudAlt=document.getElementById('alt'),hudHdg=document.getElementById('hdg'),exBtn=document.getElementById('ex');
+let EX=1.5,exT=1.5;exBtn.onclick=()=>{exT=exT>1.2?1:1.5;exBtn.textContent=exT>1.2?'vertical ×1.5':'true scale ×1'};
+let W,Hh,asp,dpr;function size(){dpr=Math.min(devicePixelRatio||1,coarse?1.5:1.75);W=innerWidth;Hh=innerHeight;cv.width=W*dpr|0;cv.height=Hh*dpr|0;gl.viewport(0,0,cv.width,cv.height);asp=W/Hh}
+size();addEventListener('resize',size);
+const FOV=.78;
+function persp(f,a,n,fa,lx,ly){const t=1/Math.tan(f/2);return[t/a,0,0,0,0,t,0,0,-lx,-ly,(fa+n)/(n-fa),-1,0,0,2*fa*n/(n-fa),0]}
+function mm(a,b){const o=new Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o}
+const ms={x:0,y:0,sx:0,sy:0,on:0},cs={x:0,y:0};let azOff=0,drag=null,clk=[0,0,-1,1],clkT=-99,hit=[0,0],pres=0,cur=null;
+cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,a:azOff,moved:0};});
+addEventListener('pointermove',e=>{ms.sx=e.clientX;ms.sy=e.clientY;ms.x=e.clientX/W*2-1;ms.y=-(e.clientY/Hh*2-1);ms.on=e.pointerType!=='touch';
+  if(drag&&e.pointerType!=='touch'){const dx=e.clientX-drag.x;if(Math.abs(dx)>4){drag.moved=1;cv.classList.add('drag')}azOff=drag.a-dx*.25}});
+addEventListener('pointerup',e=>{if(drag&&!drag.moved&&pres>.3){clk=[hit[0],hit[1],0,cur?cur.d*.35:1000];clkT=performance.now()/1000}drag=null;cv.classList.remove('drag')});
+document.addEventListener('pointerleave',()=>ms.on=0);
+let lastScroll=scrollY;addEventListener('scroll',()=>{lastScroll=scrollY},{passive:true});
+function shotAt(){ // fractional shot index from section centres
+  const c=secs.map(s=>s.offsetTop+s.offsetHeight/2-Hh/2);const y=scrollY;
+  if(y<=c[0])return 0;for(let i=0;i<c.length-1;i++)if(y<c[i+1]){const u=(y-c[i])/(c[i+1]-c[i]);const e=Math.min(1,Math.max(0,(u-.12)/.76));return i+e*e*(3-2*e)}return c.length-1}
+function lerpShot(f){const SL=asp<.85?SHOTM:SHOT,i=Math.min(SL.length-2,Math.floor(f)),u=f-i,a=SL[i],b=SL[i+1];
+  let dh=((b.hd-a.hd+540)%360)-180;
+  const fo=(a.f||b.f)?{xz:[(a.f||b.f).xz[0]*(1-u)+(b.f||a.f).xz[0]*u,(a.f||b.f).xz[1]*(1-u)+(b.f||a.f).xz[1]*u],r:((a.f||b.f).r*(1-u)+(b.f||a.f).r*u),w:(a.f?1-u:0)+(b.f?u:0)}:null;
+  // fly up between close shots so long moves read as a flight, not a slide
+  const hop=Math.sin(Math.PI*u)*Math.min(.9,Math.hypot(b.t[0]-a.t[0],b.t[1]-a.t[1])/6000);
+  return{tx:a.t[0]+(b.t[0]-a.t[0])*u,tz:a.t[1]+(b.t[1]-a.t[1])*u,ty:a.y+(b.y-a.y)*u,hd:a.hd+dh*u,pt:a.pt+(b.pt-a.pt)*u+hop*14,d:Math.exp(Math.log(a.d)*(1-u)+Math.log(b.d)*u)*(1+hop),fo}}
+// surface for picking: terrain plus a coarse raster of roof heights
+let ROOF=null;const surf=(x,z)=>{let s=land(x,z);if(ROOF){const i=Math.round((x-X0)/CELL),j=Math.round((z-Z0)/CELL);if(i>=0&&j>=0&&i<NX&&j<NZ)s=Math.max(s,ROOF[j*NX+i])}return s};
+
+// ---------- buildings ----------
+let bVao=null,bMain=0,bCoral=0,bCoralOff=0,bCrown=0,bCrownOff=0,bSutro=0,bSutroOff=0,bLk=0,bLkOff=0,grow0=-1;
+const TAC=toXZ(37.79517,-122.40279),COIT=[3009,-3593.5],FB=[4101,-2834],FBT=[4086,-2824];  // centres from the OSM outlines
+async function buildCity(){
+  const bc=await unz(R.bc),bv=i16(await unz(R.bv)),bh=i16(await unz(R.bh)),bb=i16(await unz(R.bb));
+  const nB=bc.length;let nv=0,ni=0;for(let i=0;i<nB;i++){nv+=bc[i]*2;ni+=bc[i]*6+(bc[i]-2)*3}
+  for(const t of R.tall){const n=t.v.length/2;nv+=n*2;ni+=n*6+(n-2)*3}for(const p of prisms){nv+=8;ni+=24+6}nv+=5000;ni+=20000;
+  const V=new Int16Array(nv*4),I=new Uint32Array(ni),IC=[];ROOF=new Float32Array(NX*NZ);
+  let v=0,ii=0;const flat=new Float64Array(Math.max(256,...R.tall.map(t=>t.v.length/2))*2+8),tri=[];
+  const ec=typeof earcut==='function'?earcut:(f=>{const o=[];for(let k=1;k<f.length/2-1;k++)o.push(0,k,k+1);return o});
+  function emit(pts,n,base,hb,ht,top,target){ // pts: Float64Array x,z (m); base: per-vertex metres or scalar
+    const v0=v;for(let k=0;k<n;k++){const bs=typeof base==='number'?base:base[k];
+      V[v*4]=Math.round(pts[k*2]*2);V[v*4+1]=Math.round(pts[k*2+1]*2);V[v*4+2]=Math.round(bs*4);V[v*4+3]=Math.round(hb*4);v++}
+    for(let k=0;k<n;k++){const bs=typeof base==='number'?base:base[k],tx=top?top[k*2]:pts[k*2],tz=top?top[k*2+1]:pts[k*2+1];
+      V[v*4]=Math.round(tx*2);V[v*4+1]=Math.round(tz*2);V[v*4+2]=Math.round(bs*4);V[v*4+3]=Math.round(ht*4);v++;
+      const ci=Math.round((tx-X0)/CELL),cj=Math.round((tz-Z0)/CELL);if(ci>=0&&cj>=0&&ci<NX&&cj<NZ){const q=cj*NX+ci;ROOF[q]=Math.max(ROOF[q],bs+ht)}}
+    const push=target?(...a)=>target.push(...a):(...a)=>{for(const x of a)I[ii++]=x};
+    for(let k=0;k<n;k++){const k2=(k+1)%n;push(v0+k,v0+k2,v0+n+k2,v0+k,v0+n+k2,v0+n+k)}
+    const tr=n===3?[0,1,2]:ec(top?top.subarray(0,n*2):pts.subarray(0,n*2));for(let k=0;k<tr.length;k++)push(v0+n+tr[k])}
+  let p=0,t0=performance.now();
+  for(let b=0;b<nB;b++){const n=bc[b];let x=0,z=0,sx=0,sz=0;
+    for(let k=0;k<n;k++){x+=bv[(p+k)*2]*.5;z+=bv[(p+k)*2+1]*.5;flat[k*2]=x;flat[k*2+1]=z;sx+=x;sz+=z}
+    p+=n;const h=bh[b]*.25,base=Math.max(0,bb[b]*.25);
+    if(Math.hypot(sx/n-FB[0],sz/n-FB[1])<40&&h>10)continue; // Ferry Building's LiDAR slab: modelled below
+    if(coarse&&h<9){continue}
+    emit(flat,n,base,0,h,null,null);
+    if((b&1023)===0&&performance.now()-t0>30){await new Promise(r=>setTimeout(r));t0=performance.now()}}
+  bMain=ii;
+  const isCoral=(cx,cz,t)=>{const g=GG_S.concat(GG_N).map(q=>toXZ(...q));if(g.some(q=>Math.hypot(q[0]-cx,q[1]-cz)<60))return 1;
+    if(BAYT.concat([SAS]).some(q=>{const r=toXZ(...q);return Math.hypot(r[0]-cx,r[1]-cz)<45}))return 1;
+    if(Math.hypot(SUTRO[0]-cx,SUTRO[1]-cz)<80&&(t.h>60||t.m>0))return 1;return 0};
+  const SFC=[3793.4,-2195.0],SFA=-40.2*Math.PI/180,IS=[];
+  for(const t of R.tall){const n=t.v.length/2;let cx=0,cz=0;for(let k=0;k<n;k++){flat[k*2]=t.v[k*2];flat[k*2+1]=t.v[k*2+1];cx+=t.v[k*2]/n;cz+=t.v[k*2+1]/n}
+    if(t.h>300&&Math.hypot(cx-SFC[0],cz-SFC[1])<45)continue; // Salesforce Tower: modelled below
+    if(Math.hypot(SUTRO[0]-cx,SUTRO[1]-cz)<80&&(t.h>60||t.m>0))continue; // Sutro Tower: modelled below
+    if(Math.hypot(cx-TAC[0],cz-TAC[1])<45||Math.hypot(cx-COIT[0],cz-COIT[1])<20)continue; // Transamerica, Coit: modelled below
+    const c=isCoral(cx,cz,t);let mh=t.m;if(c&&mh>20&&mh<22)mh=0; // Golden Gate legs: OSM starts them at the deck pier
+    let top=null;if(t.t<1){top=new Float64Array(n*2);for(let k=0;k<n;k++){top[k*2]=cx+(flat[k*2]-cx)*t.t;top[k*2+1]=cz+(flat[k*2+1]-cz)*t.t}}
+    emit(flat,n,Math.max(0,t.b),mh,t.h,top,c?IC:null)}
+  for(const q of prisms){q.ring.forEach((r,k)=>{flat[k*2]=r[0];flat[k*2+1]=r[1]});emit(flat,4,q.base,0,q.h,null,IC)}
+  { // Salesforce Tower (Pelli Clarke Pelli): 54 m rounded-square base from the OSM outline, curved glass corners,
+    // a gentle obelisk taper to the 296 m roof, then the open crown to 326 m
+    const wAt=y=>y<=280?54.3-10.5*Math.pow(y/280,1.7):43.8-10.8*Math.pow((y-280)/46,1.3);
+    const ring=(w,out)=>{const r=Math.min(w/2-.5,18*w/54.3),h=w/2-r,N=6,ca=Math.cos(SFA),sa=Math.sin(SFA);let k=0;
+      for(let qd=0;qd<4;qd++){const ox=[h,-h,-h,h][qd],oz=[h,h,-h,-h][qd];for(let i=0;i<=N;i++){const a=(qd*90+i*90/N)*Math.PI/180,lx=ox+Math.cos(a)*r,lz=oz+Math.sin(a)*r;
+        out[k*2]=SFC[0]+lx*ca-lz*sa;out[k*2+1]=SFC[1]+lx*sa+lz*ca;k++}}return k};
+    const g=land(...SFC),HS=[0,30,70,110,150,190,230,262,280,290,300,310,318,326],A=new Float64Array(64),Bt=new Float64Array(64);
+    for(let i=0;i+1<HS.length;i++){const n=ring(wAt(HS[i]),A);ring(wAt(HS[i+1]),Bt);emit(A,n,g,HS[i],HS[i+1],Bt,HS[i]>=280?IS:null)}}
+  { // Sutro Tower: leg centrelines from the OSM parts (offsets from the tower point, metres), which match the published
+    // 45.7 m base / 18.3 m waist / 30.5 m antenna triangles; platform at 232 m, masts to 297.8 m; aviation orange and white
+    const LEGS=[[[0,18.2,23.9],[39,16.1,20.4],[65,14.7,18.1],[91,13.4,15.8],[117,12.1,13.5],[143,10.8,11.2],[169,9.5,9.0],[195,11.2,12.0],[220,13.0,15.0],[232,13.0,15.1],[298,13.0,15.1]],
+      [[0,18.1,-24.1],[39,16.0,-20.6],[65,14.7,-18.4],[91,13.5,-16.2],[117,12.1,-13.8],[143,10.8,-11.5],[169,9.5,-9.3],[195,11.2,-12.3],[220,13.0,-15.3],[232,13.1,-15.5],[298,13.1,-15.5]],
+      [[0,-23.0,-.2],[32.5,-19.6,-.2],[58.5,-17.0,-.1],[84.5,-14.4,-.2],[110.5,-11.7,-.1],[136.5,-9.0,-.2],[169,-6.4,-.1],[188.5,-9.4,-.2],[214.5,-11.5,-.1],[232,-13.5,-.1],[298,-13.6,-.2]]];
+    const at=(L,h)=>{for(let i=0;i+1<L.length;i++)if(h<=L[i+1][0]){const u=(h-L[i][0])/(L[i+1][0]-L[i][0]);return[SUTRO[0]+L[i][1]+(L[i+1][1]-L[i][1])*u,SUTRO[1]+L[i][2]+(L[i+1][2]-L[i][2])*u]}const l=L[L.length-1];return[SUTRO[0]+l[1],SUTRO[1]+l[2]]};
+    const g=land(...SUTRO),A=new Float64Array(16),Bt=new Float64Array(16),ST=[];
+    const sq=(c,w,out)=>{const h=w/2;[[h,h],[-h,h],[-h,-h],[h,-h]].forEach(([a,b],k)=>{out[k*2]=c[0]+a;out[k*2+1]=c[1]+b})};
+    for(const L of LEGS){const hs=[0,13,26,39,52,65,78,91,104,117,130,143,156,169,182,195,208,220,232];
+      for(let i=0;i+1<hs.length;i++){sq(at(L,hs[i]),4.4-hs[i]*.004,A);sq(at(L,hs[i+1]),4.4-hs[i+1]*.004,Bt);emit(A,4,g,hs[i],hs[i+1],Bt,ST)}
+      sq(at(L,232),2,A);emit(A,4,g,232,298,null,ST)}                         // antenna masts
+    const beam=(h,t,w)=>{for(let i=0;i<3;i++){const a=at(LEGS[i],h),b=at(LEGS[(i+1)%3],h),d=[b[0]-a[0],b[1]-a[1]],l=Math.hypot(...d),q=[-d[1]/l*w/2,d[0]/l*w/2];
+      [[a[0]+q[0],a[1]+q[1]],[a[0]-q[0],a[1]-q[1]],[b[0]-q[0],b[1]-q[1]],[b[0]+q[0],b[1]+q[1]]].forEach((p,k)=>{A[k*2]=p[0];A[k*2+1]=p[1]});emit(A,4,g,h-t/2,h+t/2,null,ST)}};
+    for(const h of[26,52,78,104,130,156])beam(h,1.6,1.6);                    // horizontal bracing between the legs
+    beam(169,4,3);beam(229,6,4.5);beam(204,2,2);                              // waist frame, 232 m platform, upper bracing
+  bSutroOff=0;IS.sutro=ST}
+  { // stone landmarks, from published dimensions + OSM outlines/orientations
+    const LK=[],A=new Float64Array(80),Bt=new Float64Array(80);
+    const rect=(c,w,d,ang,out)=>{const ca=Math.cos(ang),sa=Math.sin(ang);[[w,d],[-w,d],[-w,-d],[w,-d]].forEach(([a,b],k)=>{out[k*2]=c[0]+(a*ca-b*sa)/2;out[k*2+1]=c[1]+(a*sa+b*ca)/2});return 4};
+    const seg=(c,w0,d0,w1,d1,ang,base,h0,h1)=>{rect(c,w0,d0,ang,A);rect(c,w1,d1,ang,Bt);emit(A,4,base,h0,h1,Bt,LK)};
+    // Transamerica Pyramid: 53.3 m (175 ft) square base, straight taper to the 260 m apex (top 64.6 m is the spire);
+    // elevator (east) and stair (west) wings rise vertically from the 29th floor where the faces would pinch them
+    {const g=Math.max(0,land(...TAC)),ang=-9.1*Math.PI/180,w=y=>Math.max(.6,53.3*(1-y/262)),H=[0,40,80,120,160,195,225,248,260];
+     for(let i=0;i+1<H.length;i++)seg(TAC,w(H[i]),w(H[i]),w(H[i+1]),w(H[i+1]),ang,g,H[i],H[i+1]);
+     seg(TAC,27.2,6.5,27.2,6.5,ang,g,0,204);seg(TAC,27.2,6.5,14,6.5,ang,g,204,214)}
+    // Coit Tower: 64 m (210 ft) on Telegraph Hill; fluted shaft tapering over ~55 m (180 ft) to an arched observation crown
+    {const g=land(...COIT),ang=165.6*Math.PI/180,flute=(r0,out)=>{const N=32;for(let k=0;k<N;k++){const a=k/N*Math.PI*2,r=r0*(k%2?.92:1);out[k*2]=COIT[0]+Math.cos(a)*r;out[k*2+1]=COIT[1]+Math.sin(a)*r}return N};
+     seg(COIT,22.3,22.3,22.3,22.3,ang,g,0,5);seg(COIT,13,13,13,13,ang,g,5,12);
+     const HS=[12,24,36,48,55];for(let i=0;i+1<HS.length;i++){const n=flute(5.9-(HS[i]-12)*.016,A);flute(5.9-(HS[i+1]-12)*.016,Bt);emit(A,n,g,HS[i],HS[i+1],Bt,LK)}
+     let n=flute(5.6,A);flute(5.6,Bt);emit(A,n,g,55,61.5,Bt,LK);n=flute(4.9,A);flute(3.6,Bt);emit(A,n,g,61.5,64,Bt,LK)}
+    // Ferry Building: 659 ft (201 m) along the Embarcadero, three storeys under a long gabled nave; 245 ft (75 m) clock tower,
+    // tiers from the OSM parts, modelled on Seville's Giralda
+    {const ang=-126.3*Math.PI/180,g=Math.max(1.5,land(...FB));
+     seg(FB,201.5,56.2,201.5,56.2,ang,g,0,16);seg(FB,201.5,24,201.5,4,ang,g,16,21);
+     const T=[[0,43.5,12.1],[43.5,50.5,11.1],[50.5,54.2,8.3],[54.2,60.5,6.4],[60.5,64.5,4.9],[64.5,68.2,4],[68.2,72,2.5]];
+     for(const[h0,h1,w]of T)seg(FBT,w,w,w,w,ang,g,h0,h1);seg(FBT,2.5,2.5,.4,.4,ang,g,72,75)}
+    IS.lk=LK}
+  bMain=ii;bCoralOff=ii;for(const x of IC)I[ii++]=x;bCoral=IC.length;bCrownOff=ii;for(const x of IS)I[ii++]=x;bCrown=IS.length;bSutroOff=ii;for(const x of IS.sutro)I[ii++]=x;bSutro=IS.sutro.length;bLkOff=ii;for(const x of IS.lk)I[ii++]=x;bLk=IS.lk.length;
+  bVao=gl.createVertexArray();gl.bindVertexArray(bVao);
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,V.subarray(0,v*4),gl.STATIC_DRAW);
+  const l=gl.getAttribLocation(B.p,'a');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.SHORT,false,0,0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,I.subarray(0,ii),gl.STATIC_DRAW);
+  grow0=performance.now()/1000;
+}
+
+// ---------- frame ----------
+const bnd=[X0,Z0,X1,Z1],GO=toXZ(37.7895,-122.3985),clockEl=document.getElementById('clock');
+let camS=null,lastOcc=0,on=-1,tod=0,dens=.6,lastBg='',pf=0;
+function frame(now){
+  const t=now/1000,dt=Math.min(.05,pf?(now-pf)/1000:.016);pf=now;EX+=(exT-EX)*.08;
+  const sf=shotAt(),target=lerpShot(sf);
+  {const i=Math.min(TOD.length-2,Math.floor(sf)),u=sf-i;const tt=TOD[i]+(TOD[i+1]-TOD[i])*u,dd=FOGD[i]+(FOGD[i+1]-FOGD[i])*u;tod+=(tt-tod)*(reduce?1:.05);dens+=(dd-dens)*(reduce?1:.03)}
+  const bg=bgAt(tod),Nn=sm(.48,.86,tod);
+  {const k=bg.map(v=>Math.round(v*255)).join(',');if(k!==lastBg){lastBg=k;document.documentElement.style.setProperty('--sc',bg.map(v=>Math.round(v*255*.78)).join(','));document.body.style.background=`rgb(${k})`}}
+  if(!drag)azOff*=Math.abs(scrollY-(frame.ly??scrollY))>0?.95:.998;frame.ly=scrollY;
+  cs.x+=((ms.on?ms.x:0)-cs.x)*.04;cs.y+=((ms.on?ms.y:0)-cs.y)*.04;
+  const k=reduce||!camS?1:.07;if(!camS)camS={...target};
+  for(const key of['tx','tz','ty','pt','d'])camS[key]+=(target[key]-camS[key])*k;
+  camS.hd+=((((target.hd-camS.hd)+540)%360)-180)*k;camS.fo=target.fo;
+  const mob=asp<.85,hd=(camS.hd+azOff+cs.x*3+(reduce?0:Math.sin(t*.07)*1.5))*Math.PI/180,pt=Math.max(5,Math.min(88.5,camS.pt-cs.y*2))*Math.PI/180;
+  const fwd=[Math.sin(hd)*Math.cos(pt),-Math.sin(pt),-Math.cos(hd)*Math.cos(pt)];
+  const tgt=[camS.tx,camS.ty*EX,camS.tz];let eye=[tgt[0]-fwd[0]*camS.d,tgt[1]-fwd[1]*camS.d,tgt[2]-fwd[2]*camS.d];
+  eye[1]=Math.max(eye[1],land(eye[0],eye[2])*EX+60);
+  cur={d:camS.d};
+  // view basis
+  let zA=[-fwd[0],-fwd[1],-fwd[2]];const up=Math.abs(fwd[1])>.995?[Math.sin(hd),0,-Math.cos(hd)]:[0,1,0];
+  let xA=[up[1]*zA[2]-up[2]*zA[1],up[2]*zA[0]-up[0]*zA[2],up[0]*zA[1]-up[1]*zA[0]];let l=Math.hypot(...xA);xA=xA.map(v=>v/l);
+  const yA=[zA[1]*xA[2]-zA[2]*xA[1],zA[2]*xA[0]-zA[0]*xA[2],zA[0]*xA[1]-zA[1]*xA[0]];
+  const Vm=[xA[0],yA[0],zA[0],0,xA[1],yA[1],zA[1],0,xA[2],yA[2],zA[2],0,-(xA[0]*eye[0]+xA[1]*eye[1]+xA[2]*eye[2]),-(yA[0]*eye[0]+yA[1]*eye[1]+yA[2]*eye[2]),-(zA[0]*eye[0]+zA[1]*eye[1]+zA[2]*eye[2]),1];
+  const lx=mob?0:.38,ly=mob?.3:0;
+  const Pm=persp(FOV,asp,Math.max(15,camS.d*.02),camS.d*3+26000,lx,ly),PV=mm(Pm,Vm);
+  // cursor: march the view ray over terrain + roofs
+  if(ms.on&&!drag){const tn=Math.tan(FOV/2),nx=(ms.x-lx)*tn*asp,ny=(ms.y-ly)*tn;
+    const dir=[-zA[0]+xA[0]*nx+yA[0]*ny,-zA[1]+xA[1]*nx+yA[1]*ny,-zA[2]+xA[2]*nx+yA[2]*ny];l=Math.hypot(...dir);for(let i=0;i<3;i++)dir[i]/=l;
+    let s=10,prev=0,found=false,tmax=camS.d*3+20000;
+    for(let it=0;it<900&&s<tmax;it++){const px=eye[0]+dir[0]*s,py=eye[1]+dir[1]*s,pz=eye[2]+dir[2]*s;
+      if(px>X0&&px<X1&&pz>Z0&&pz<Z1&&py<surf(px,pz)*EX){let a=prev,b=s;for(let q=0;q<8;q++){const m=(a+b)/2;const mx=eye[0]+dir[0]*m,my=eye[1]+dir[1]*m,mz=eye[2]+dir[2]*m;if(my<surf(mx,mz)*EX)b=m;else a=m}
+        hit=[eye[0]+dir[0]*b,eye[2]+dir[2]*b];found=true;break}
+      prev=s;s+=Math.max(6,s*.004)}
+    pres+=((found?1:0)-pres)*.12;
+    if(found&&!coarse){const[la,lo]=toLL(...hit),g=elev(...hit),r=surf(...hit)-Math.max(0,g);
+      rl.innerHTML=`${la.toFixed(4)}° N · ${(-lo).toFixed(4)}° W<br>${g<0?'depth '+Math.round(-g)+' m':'elev '+Math.round(g)+' m'}${r>2?' · roof +'+Math.round(r)+' m':''}`;
+      ring.style.opacity=1;ring.style.transform=`translate(${ms.sx}px,${ms.sy}px)`}else ring.style.opacity=0;
+  }else{pres+=(0-pres)*.08;ring.style.opacity=0}
+  // draw
+  gl.clearColor(...bg,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
+  const fogR=[camS.d*1.05,camS.d*2.9+3000],ct=t-clkT,fo=camS.fo;
+  const setC=(U)=>{gl.uniformMatrix4fv(U.PV,false,PV);gl.uniform3f(U.cam,...eye);gl.uniform3f(U.bg,...bg);gl.uniform2f(U.fogR,...fogR);gl.uniform4f(U.bnd,...bnd);
+    gl.uniform4f(U.hit,hit[0],hit[1],camS.d*.035,pres);gl.uniform4f(U.clk,clk[0],clk[1],reduce||ct>4?-1:ct,clk[3]);
+    gl.uniform4f(U.foc,fo?fo.xz[0]:0,fo?fo.xz[1]:0,fo?fo.r:1,fo?fo.w:0);gl.uniform1f(U.EX,EX);gl.uniform1f(U.tod,tod);gl.uniform1f(U.tim,reduce?0:t)};
+  gl.useProgram(T.p);setC(T.U);gl.uniform2i(T.U.N,NX,NZ);gl.uniform2f(T.U.O,X0,Z0);gl.uniform1f(T.U.C,CELL);
+  gl.bindVertexArray(tVao);gl.drawElements(gl.TRIANGLES,tI.length,gl.UNSIGNED_INT,0);
+  if(bVao){gl.useProgram(B.p);setC(B.U);gl.uniform1f(B.U.grow,reduce?9:t-grow0);gl.uniform2f(B.U.go,...GO);gl.bindVertexArray(bVao);
+    gl.uniform1f(B.U.coral,0);gl.drawElements(gl.TRIANGLES,bMain,gl.UNSIGNED_INT,0);
+    gl.uniform1f(B.U.coral,1);gl.drawElements(gl.TRIANGLES,bCoral,gl.UNSIGNED_INT,bCoralOff*4);
+    gl.uniform1f(B.U.coral,2);gl.drawElements(gl.TRIANGLES,bCrown,gl.UNSIGNED_INT,bCrownOff*4);
+    gl.uniform1f(B.U.coral,3);gl.drawElements(gl.TRIANGLES,bSutro,gl.UNSIGNED_INT,bSutroOff*4);
+    gl.uniform1f(B.U.coral,4);gl.drawElements(gl.TRIANGLES,bLk,gl.UNSIGNED_INT,bLkOff*4)}
+  gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+  gl.useProgram(LN.p);setC(LN.U);gl.bindVertexArray(lVao);gl.uniform1f(LN.U.lift,0);
+  gl.uniform3f(LN.U.col,.95+.05*Nn,.99-.24*Nn,.98-.54*Nn);gl.uniform1f(LN.U.am,1+.9*Nn);gl.drawArrays(gl.LINES,0,roadCount);
+  gl.uniform3f(LN.U.col,1,.42,.29);gl.uniform1f(LN.U.am,1+.3*Nn);gl.drawArrays(gl.LINES,roadCount,bridgeCount);
+  // traffic + ferries + aviation lights
+  const mv=reduce?0:dt;let q=0;const fx=fwd[0],fz=fwd[2];
+  const put=(x,y,z,sz,r,g,b,a)=>{pArr.set([x,y,z,sz,r,g,b,a],q*8);q++};
+  for(const c of CARS){c.s+=c.d*c.v*mv;if(c.s<0||c.s>c.l.len){const l=pickLane();c.l=l;c.s=c.d>0?0:l.len}
+    const[x,y,z]=lanePos(c.l,c.s),[x2,,z2]=lanePos(c.l,c.s+c.d*8),toward=(x2-x)*fx+(z2-z)*fz<0;
+    if(Nn>.05)toward?put(x,y,z,2.4,1,.9,.72,.85*Nn):put(x,y,z,2.2,1,.22,.14,.75*Nn);else put(x,y,z,1.7,.95,.99,.98,.4)}
+  let wq=0;for(const bt of BOATS){bt.s+=bt.d*bt.v*mv;if(bt.s<0){bt.s=0;bt.d=1}if(bt.s>bt.l.len){bt.s=bt.l.len;bt.d=-1}
+    const[x,y,z]=lanePos(bt.l,bt.s);put(x,y+3,z,4.2,1,.97,.9,.95);
+    for(let k=0;k<WK;k++){const a=lanePos(bt.l,bt.s-bt.d*k*22),b=lanePos(bt.l,bt.s-bt.d*(k+1)*22),al=.55*(1-k/WK);wArr.set([a[0],1,a[2],al,b[0],1,b[2],al*.8],wq);wq+=8}}
+  for(const L of AVL){const bl=(t*.75+L.i*.37)%1<.5?1:.15;put(L.x,L.y,L.z,3.4,1,.16,.1,(.25+.75*Nn)*bl*(reduce?1:1))}
+  gl.bindVertexArray(wVao);gl.bindBuffer(gl.ARRAY_BUFFER,wBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,wArr);
+  gl.uniform3f(LN.U.col,.95,.99,.98);gl.uniform1f(LN.U.am,1);gl.drawArrays(gl.LINES,0,wq/4);
+  gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.useProgram(PT.p);setC(PT.U);gl.uniform1f(PT.U.ps,dpr);gl.bindVertexArray(pVao);gl.bindBuffer(gl.ARRAY_BUFFER,pBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,pArr);gl.drawArrays(gl.POINTS,0,q);
+  // fog, drawn last so it veils what sits inside it
+  gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+  FOG.forEach((f,i)=>{f.ph+=mv*(f.g?22:55)/(f.g?5900:11100);if(f.ph>1){f.ph-=1;f.lat=rnd()*2-1;f.alt=rnd()}
+    let[x,z,y,a]=fogPos(f);const g=land(x,z);y=Math.max(y,g+18);a*=1-sm(110,210,g);fArr.set([x,y,z,f.sz,a*.11*dens,f.sd,g],i*7)});
+  gl.useProgram(FG.p);setC(FG.U);gl.uniform3f(FG.U.cR,...xA);gl.uniform3f(FG.U.cU,...yA);
+  const fc=[[.93,.97,.97],[1,.87,.78],[.4,.47,.56]],ft=tod<.33?tod/.33:1+(tod-.33)/.67,fi=Math.min(1,Math.floor(ft)),fu=ft-fi;
+  gl.uniform3f(FG.U.fcol,...fc[fi].map((v,k)=>v+(fc[fi+1][k]-v)*fu));
+  gl.bindVertexArray(fVao);gl.bindBuffer(gl.ARRAY_BUFFER,fBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,fArr);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,FOG.length);
+  gl.depthMask(true);
+  // labels
+  const occ=now-lastOcc>120;if(occ)lastOcc=now;const sec=secs[Math.max(0,on)]?.id;
+  for(const L of LM){const y=((L.area?L.g+20:L.g+(L.h||0)+6))*EX;const c=[PV[0]*L.x+PV[4]*y+PV[8]*L.z+PV[12],PV[1]*L.x+PV[5]*y+PV[9]*L.z+PV[13],PV[3]*L.x+PV[7]*y+PV[11]*L.z+PV[15]];
+    let vis=c[2]>0;const sx=(c[0]/c[2]*.5+.5)*W,sy=(-c[1]/c[2]*.5+.5)*Hh;
+    if(vis&&(sx<-80||sx>W+80||sy<-40||sy>Hh+40))vis=false;
+    const dc=Math.hypot(L.x-eye[0],y-eye[1],L.z-eye[2]);if(L.t>1&&dc>camS.d*1.6)vis=false;if(L.area&&camS.d<4500&&L.t>1)vis=false;
+    if(vis&&occ&&!L.area){let blocked=0;for(let q=1;q<24;q++){const u=q/24,px=eye[0]+(L.x-eye[0])*u,py=eye[1]+(y-eye[1])*u,pz=eye[2]+(L.z-eye[2])*u;if(px>X0&&px<X1&&pz>Z0&&pz<Z1&&surf(px,pz)*EX>py+8){blocked=1;break}}L.occ=blocked}
+    if(L.occ&&!L.area)vis=false;
+    if(vis){L.el.style.transform=`translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px)`}
+    const show=vis&&(bVao||L.area)?1:0;if(show!==L.vis){L.el.style.opacity=show;L.vis=show}
+    const hot=L.hot===sec;if(hot!==L.h_){L.el.classList.toggle('hot',hot);L.h_=hot}}
+  // hud
+  const[la,lo]=toLL(camS.tx,camS.tz);hudLL.textContent=`${la.toFixed(4)}° N · ${(-lo).toFixed(4)}° W`;hudAlt.textContent=(eye[1]/1000).toFixed(1)+' km';
+  {const m=Math.round(15.5*60+tod*345);clockEl.textContent=`${m/60|0}:${String(m%60).padStart(2,'0')}`}
+  hudHdg.textContent=String(Math.round(((hd*180/Math.PI)%360+360)%360)).padStart(3,'0')+'°';
+  const yy=scrollY+Hh*.5;let o=0;secs.forEach((s,i)=>{if(s.offsetTop<=yy)o=i});if(o!==on){navA.forEach((a,i)=>a.classList.toggle('on',i===o));on=o}
+  requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+loadEl.textContent='raising 165,000 buildings…';
+await buildCity();
+loadEl.style.opacity=0;setTimeout(()=>loadEl.remove(),700);
+}

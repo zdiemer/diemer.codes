@@ -19,6 +19,8 @@ const projects = defineCollection({
     active: z.enum(['active', 'activating', 'inactive']),
     sub: z.enum(['running', 'exited', 'start', 'dead']),
     description: z.string(),
+    /** a few words for the map legend on the home page */
+    short: z.string().optional(),
     url: z.string().url().optional(),
     private: z.boolean().default(false),
   }),

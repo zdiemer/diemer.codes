@@ -1,15 +1,20 @@
 # diemer.codes
 
-Personal site and blog. Amber phosphor edition: Astro static build styled
-after amber CRT terminals, set in Departure Mono and Martian Mono.
+Personal site and blog. Topo edition: the home page flies over a 3D contour
+map of San Francisco as you scroll (real terrain, bathymetry and ~165k LiDAR
+building heights), from afternoon into night. Set in Sora and JetBrains Mono.
 
 ## Layout
 
-- `src/` — the site (Astro 5, zero client JS except the statusline fetch and
-  the telemetry canvas)
+- `src/` — the site (Astro 5). The only client JS is the home-page map,
+  `src/scripts/topo.js`: hand-written WebGL2, plus earcut for roof polygons.
+  Each `<section>` in `src/pages/index.astro` is a waypoint; its camera lives
+  in the `SHOT` table in that script, so add or reorder both together.
+- `public/topo/sfdata.json` — the map's terrain and buildings, prebuilt by
+  `tools/topo/` (see its README for sources and how to rebuild)
 - `content/posts/` — **private submodule** (`zdiemer/diemer-codes-posts`);
   every non-underscore `*.md` there becomes a post at `/writing/<slug>`
-- `public/fonts/` — Departure Mono and Martian Mono, self-hosted woff2
+- `public/fonts/` — Sora (variable) and JetBrains Mono 500, self-hosted woff2 (OFL)
 
 ## Develop
 
@@ -30,15 +35,3 @@ Write in the posts repo, push, then bump the submodule here:
 git -C content/posts pull origin main
 git add content/posts && git commit -m "posts: bump content" && git push
 ```
-
-## Status endpoint
-
-The statusline renders build-time defaults and then tries `/status.json`:
-
-```json
-{ "nodes": "3/3", "uptime": "148d", "load": "0.42", "stamp": "2026-08-13 21:04" }
-```
-
-Serve that from the cluster (a tiny CronJob writing into the nginx pod, or an
-ingress route to an exporter shim) and the bar goes live; without it the page
-is fully static.

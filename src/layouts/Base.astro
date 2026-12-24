@@ -1,7 +1,4 @@
 ---
-import { ClientRouter } from 'astro:transitions';
-import Statusline from '../components/Statusline.astro';
-import CommandBar from '../components/CommandBar.astro';
 import '../styles/global.css';
 
 interface Props {
@@ -11,6 +8,8 @@ interface Props {
   publishedDate?: Date;
   tags?: string[];
   jsonLd?: object;
+  /** The home page: the nav floats over the map and the footer carries the map credits. */
+  map?: boolean;
 }
 
 const {
@@ -20,26 +19,36 @@ const {
   publishedDate,
   tags = [],
   jsonLd,
+  map = false,
 } = Astro.props;
 
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const ogImage = new URL('/og.png', Astro.site);
+const nav = [
+  ['Home', '/#top'],
+  ['Lab', '/#lab'],
+  ['Projects', '/#projects'],
+  ['Writing', '/#writing'],
+  ['Contact', '/#contact'],
+];
 ---
 
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{title}</title>
     <meta name="description" content={description} />
     <meta name="author" content="Zach Diemer" />
     <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#14100a" />
+    <meta name="theme-color" content="#0e3a44" />
     <link rel="canonical" href={canonical} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/fonts/Sora-Variable.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="sitemap" href="/sitemap-index.xml" />
     <link rel="alternate" type="application/rss+xml" title="diemer.codes" href="/rss.xml" />
+    {map && <link rel="preload" href="/topo/sfdata.json" as="fetch" crossorigin />}
 
     <meta property="og:site_name" content="diemer.codes" />
     <meta property="og:type" content={ogType} />
@@ -49,7 +58,7 @@ const ogImage = new URL('/og.png', Astro.site);
     <meta property="og:image" content={ogImage} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="diemer.codes — amber terminal with a 1-bit dithered portrait" />
+    <meta property="og:image:alt" content="diemer.codes over a contour map of San Francisco" />
     {
       ogType === 'article' && publishedDate && (
         <meta property="article:published_time" content={publishedDate.toISOString()} />
@@ -63,53 +72,92 @@ const ogImage = new URL('/og.png', Astro.site);
     <meta name="twitter:image" content={ogImage} />
 
     {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
-    <ClientRouter />
   </head>
-  <body>
-    <div class="wrap">
-      <Statusline />
-      <slot />
-      <footer class="foot">
-        <span class="dim"
-          ><b>:q</b> <a href="/">home</a>&ensp;<b>:e</b> <a href="/projects">projects</a>&ensp;<b
-            >:w</b
-          > <a href="/rss.xml">subscribe</a></span
-        >
-        <span class="dim">
-          <a href="/rss.xml">rss.xml</a> &middot;
-          <a href="https://github.com/zdiemer">github/zdiemer</a> &middot;
-          <a href="mailto:zach@diemer.codes">mail</a>
-        </span>
-      </footer>
-    </div>
-    <CommandBar />
+  <body class:list={{ map }}>
+    <nav class="top gut">
+      <a class="brand" href="/">diemer<i>.</i>codes</a>
+      <ul>{nav.map(([label, href]) => <li><a href={href}>{label}</a></li>)}</ul>
+    </nav>
+    <slot />
+    <footer class="foot gut">
+      <span>© {new Date().getFullYear()} Zach Diemer · <a href="/rss.xml">RSS</a> · <a href="https://github.com/zdiemer">GitHub</a></span>
+      {
+        map && (
+          <span>
+            Elevation and bathymetry: USGS 3DEP and NOAA via AWS Terrain Tiles · Buildings: DataSF
+            footprints with LiDAR heights · Towers, bridges, roads, ferry routes and places: ©{' '}
+            <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors
+          </span>
+        )
+      }
+    </footer>
   </body>
 </html>
 
 <style>
-  .foot {
+  .top {
+    position: fixed;
+    z-index: 5;
+    top: 0;
+    left: 0;
+    right: 0;
     display: flex;
     justify-content: space-between;
-    gap: 8px 14px;
-    padding: 14px 26px 18px;
-    border-top: 1px solid var(--am-line);
-    font-size: 10.5px;
-    flex-wrap: wrap;
+    align-items: center;
+    padding-top: calc(env(safe-area-inset-top, 0px) + 18px);
+    padding-bottom: 18px;
+    pointer-events: none;
   }
-  @media (max-width: 620px) {
-    .foot {
-      padding: 14px 16px 18px;
-    }
+  body:not(.map) .top {
+    background: linear-gradient(rgba(var(--sc), 0.92), rgba(var(--sc), 0));
   }
-  .foot b {
-    color: var(--am);
-    font-weight: 500;
-  }
-  .foot a {
-    color: var(--am);
+  .top > * { pointer-events: auto; }
+  .brand {
+    font-weight: 800;
+    font-size: 17px;
     text-decoration: none;
   }
-  .foot a:hover {
-    color: var(--am-hot);
+  .brand i { font-style: normal; color: var(--acc); }
+  ul {
+    display: flex;
+    gap: clamp(12px, 2.4vw, 30px);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  ul a {
+    color: var(--dim);
+    text-decoration: none;
+    font-size: 14px;
+    padding: 10px 0;
+    display: inline-block;
+  }
+  ul a:global(.on),
+  ul a:hover { color: var(--ink); }
+  ul a:global(.on)::before {
+    content: '';
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--acc);
+    margin-right: 7px;
+    vertical-align: 1px;
+  }
+  .foot {
+    position: relative;
+    z-index: 3;
+    background: var(--deep);
+    color: var(--dim);
+    display: flex;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    padding-block: 24px calc(24px + env(safe-area-inset-bottom, 0px));
+  }
+  .foot a { color: var(--dim); }
+  @media (max-width: 760px) {
+    li:nth-child(n + 4) { display: none; }
   }
 </style>

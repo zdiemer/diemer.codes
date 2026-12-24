@@ -4,6 +4,7 @@
     "active": "active",
     "sub": "running",
     "description": "Helm charts and scripts for everything on the home k3s cluster — the lab itself",
+    "short": "the lab itself, in Helm charts",
     "url": "https://github.com/zdiemer/selfhosted"
   },
   {
@@ -11,6 +12,7 @@
     "active": "active",
     "sub": "running",
     "description": "Self-hosted finance and financial-independence dashboard",
+    "short": "finance and FI dashboard",
     "private": true
   },
   {
@@ -18,6 +20,7 @@
     "active": "active",
     "sub": "running",
     "description": "Durable send/receive SMS API in front of an Android handset — a self-hosted Twilio",
+    "short": "a self-hosted Twilio",
     "url": "https://github.com/zdiemer/sms-relay"
   },
   {
@@ -25,6 +28,7 @@
     "active": "active",
     "sub": "running",
     "description": "Searchable browser for a Dropbox-hosted games spreadsheet — FastAPI + vanilla JS",
+    "short": "games spreadsheet browser",
     "url": "https://github.com/zdiemer/gamedex"
   },
   {
@@ -32,6 +36,7 @@
     "active": "active",
     "sub": "running",
     "description": "Discord bot for the Smite-le game the SPL plays between matches",
+    "short": "Discord bot for Smite-le",
     "url": "https://github.com/zdiemer/smitele-bot"
   },
   {
@@ -39,6 +44,7 @@
     "active": "active",
     "sub": "running",
     "description": "Auction watcher with deal alerts",
+    "short": "auction deal alerts",
     "private": true
   },
   {
@@ -46,6 +52,7 @@
     "active": "activating",
     "sub": "start",
     "description": "Tapwave Zodiac emulator — LLE CPU, HLE GPU and OS, in Rust",
+    "short": "Tapwave Zodiac emulator",
     "private": true
   },
   {
@@ -53,6 +60,7 @@
     "active": "active",
     "sub": "exited",
     "description": "Cross-platform GP2X / Wiz / Caanoo emulator wrapped around Unicorn",
+    "short": "GP2X / Wiz emulator",
     "url": "https://github.com/zdiemer/magiceyes"
   },
   {
@@ -60,6 +68,7 @@
     "active": "active",
     "sub": "exited",
     "description": "Bootstrap scripts for joining new hardware to the cluster",
+    "short": "bootstrap for new hardware",
     "url": "https://github.com/zdiemer/k3s-cluster"
   }
 ]

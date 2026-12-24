@@ -3,7 +3,17 @@ import { getCollection } from 'astro:content';
 import Base from '../layouts/Base.astro';
 
 const projects = await getCollection('projects');
-const running = projects.filter((p) => p.data.sub === 'running').length;
+const groups = [
+  ['running', 'Running on the cluster', 'peak'],
+  ['exited', 'Shipped and standing', 'tower'],
+  ['start', 'Under construction', 'camp'],
+  ['dead', 'Retired', 'camp'],
+] as const;
+const ICON = {
+  peak: '<path d="M1 15 L8 2 L15 15Z" fill="none" stroke="#ff6b4a" stroke-width="2"/>',
+  tower: '<path d="M8 1 V15 M3 15 L8 6 L13 15" fill="none" stroke="#f2fbfa" stroke-width="2"/>',
+  camp: '<rect x="3" y="3" width="10" height="10" fill="none" stroke="#9cc7c6" stroke-width="2"/>',
+};
 
 const jsonLd = {
   '@context': 'https://schema.org',
@@ -19,165 +29,73 @@ const jsonLd = {
   description="Things I build and run: self-hosted services on a home k3s cluster, emulators, bots, and the charts that keep them alive."
   jsonLd={jsonLd}
 >
-  <section class="proj">
-    <div class="prompt">
-      <b>zach@diemer.codes</b>:~$ systemctl list-units --type=service --all<span
-        class="cursor"
-        aria-hidden="true"></span>
-    </div>
-
-    <div class="units" role="table" aria-label="Projects">
-      <div class="row head" role="row">
-        <span role="columnheader">UNIT</span>
-        <span role="columnheader">LOAD</span>
-        <span role="columnheader">ACTIVE</span>
-        <span role="columnheader">SUB</span>
-        <span role="columnheader">DESCRIPTION</span>
-      </div>
-      {
-        projects.map((p) => (
-          <div class="row" role="row" data-filter={`${p.data.id} ${p.data.description}`}>
-            <span class="unit" role="cell">
-              {p.data.url ? (
-                <a href={p.data.url}>{p.data.id}.service</a>
-              ) : (
-                <>
-                  {p.data.id}.service <i class="priv">[private]</i>
-                </>
-              )}
-            </span>
-            <span class="load" role="cell">
-              loaded
-            </span>
-            <span class:list={['active', p.data.active]} role="cell">
-              {p.data.active}
-            </span>
-            <span class:list={['sub', p.data.sub]} role="cell">
-              {p.data.sub}
-            </span>
-            <span class="desc" role="cell">
-              {p.data.description}
-            </span>
-          </div>
-        ))
-      }
-    </div>
-
-    <p class="legend dim">
-      {projects.length} loaded units listed. <span class="run">{running} running</span> on the
-      cluster; <i>exited</i> shipped and stands; <i>activating</i> is under construction.
-      Sources without a link are private repos.
+  <main class="sheet gut">
+    <div class="wp"><a href="/#projects">Waypoint two</a></div>
+    <div class="coord">37.7935° N · 122.3905° W</div>
+    <h1>Projects</h1>
+    <p class="lede">
+      Things I build and run, most of them on the cluster in the next room. Names without a link are
+      private repos.
     </p>
-  </section>
+    {
+      groups.map(([sub, label, icon]) => {
+        const list = projects.filter((p) => p.data.sub === sub);
+        return (
+          list.length > 0 && (
+            <section>
+              <h2>
+                <svg viewBox="0 0 16 16" aria-hidden="true" set:html={ICON[icon]} />
+                {label}
+              </h2>
+              <ul>
+                {list.map((p) => (
+                  <li>
+                    <b>{p.data.url ? <a href={p.data.url}>{p.data.id}</a> : p.data.id}</b>
+                    <span>{p.data.description}</span>
+                    <i>{p.data.private ? 'private' : p.data.url ? 'source ↗' : ''}</i>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )
+        );
+      })
+    }
+  </main>
 </Base>
 
 <style>
-  .proj {
-    padding: 54px 26px 34px;
+  .wp a { color: inherit; text-decoration: none; }
+  h1 { margin-top: 10px; }
+  .lede { max-width: 52ch; margin-bottom: 40px; }
+  section { max-width: 900px; margin-bottom: 44px; }
+  h2 {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 15px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--dim);
+    margin: 0 0 6px;
   }
-  .prompt {
-    font-size: 12px;
-    color: var(--am-dim);
-    margin-bottom: 26px;
-    overflow-wrap: anywhere;
-  }
-  .prompt b {
-    color: var(--am);
-    font-weight: 500;
-  }
-
-  .units {
-    overflow-x: auto;
+  h2 svg { width: 16px; height: 16px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li {
     display: grid;
-    grid-template-columns: max-content max-content max-content max-content minmax(280px, 1fr);
-    column-gap: 22px;
-    font-size: 11.5px;
-    min-width: 0;
-  }
-  .row {
-    display: grid;
-    grid-column: 1 / -1;
-    grid-template-columns: subgrid;
-    padding: 7px 0;
-    border-bottom: 1px solid rgba(58, 46, 26, 0.55);
+    grid-template-columns: minmax(0, 11em) minmax(0, 1fr) auto;
+    gap: 6px 18px;
     align-items: baseline;
+    padding: 16px 0;
+    border-bottom: 1px solid var(--line);
+    color: var(--dim);
   }
-  .row.head {
-    color: var(--am-dim);
-    font-size: 10px;
-    letter-spacing: 0.12em;
-    border-bottom: 1px solid var(--am-line);
-  }
-  .unit a {
-    color: var(--am);
-    text-decoration: none;
-    border-bottom: 1px dotted var(--am-dim);
-    padding-bottom: 1px;
-  }
-  .unit a:hover {
-    color: var(--am-hot);
-    border-bottom-color: var(--am);
-    text-shadow: 0 0 12px rgba(242, 169, 59, 0.4);
-  }
-  .priv {
-    font-style: normal;
-    color: var(--am-dim);
-    font-size: 10px;
-  }
-  .load,
-  .desc {
-    color: var(--am-dim);
-  }
-  .active.active,
-  .sub.running {
-    color: var(--am);
-  }
-  .sub.running {
-    text-shadow: 0 0 10px rgba(242, 169, 59, 0.35);
-  }
-  .active.activating,
-  .sub.start {
-    color: var(--am-hot);
-  }
-  .sub.exited,
-  .active.inactive,
-  .sub.dead {
-    color: var(--am-dim);
-  }
-
-  .legend {
-    font-size: 10.5px;
-    margin-top: 26px;
-    max-width: 68ch;
-    line-height: 1.9;
-  }
-  .legend .run {
-    color: var(--am);
-  }
-  .legend i {
-    font-style: normal;
-    color: var(--am);
-  }
-
-  @media (max-width: 720px) {
-    .proj {
-      padding: 40px 16px 30px;
-    }
-    .units {
-      grid-template-columns: max-content max-content minmax(180px, 1fr);
-      column-gap: 14px;
-    }
-    .row {
-      grid-template-columns: subgrid;
-    }
-    .load,
-    .row.head span:nth-child(2),
-    .active,
-    .row.head span:nth-child(3) {
-      display: none;
-    }
-    .desc {
-      overflow-wrap: anywhere;
-    }
+  li b { font-size: 20px; font-weight: 800; color: var(--ink); }
+  li b a { color: inherit; text-decoration: none; }
+  li b a:hover { color: var(--acc); }
+  li i { font: 500 12px var(--mono); font-style: normal; color: var(--dim); }
+  @media (max-width: 640px) {
+    li { grid-template-columns: minmax(0, 1fr) auto; }
+    li span { grid-column: 1 / -1; grid-row: 2; }
   }
 </style>
