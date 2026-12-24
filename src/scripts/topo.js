@@ -347,9 +347,9 @@ const clampF=()=>{free.d=Math.max(400,Math.min(130000,free.d));free.pt=Math.max(
 function panF(dx,dy){const u=free.d*2*Math.tan(FOV/2)/Hh,h=free.hd*Math.PI/180,s=1/Math.max(Math.sin(free.pt*Math.PI/180),.45);
   free.tx+=(-Math.cos(h)*dx+Math.sin(h)*dy*s)*u;free.tz+=(-Math.sin(h)*dx-Math.cos(h)*dy*s)*u;clampF()}
 function enterExplore(){if(free||!camS)return;free={tx:camS.tx,tz:camS.tz,ty:camS.ty,hd:camS.hd+azOff,pt:camS.pt,d:camS.d,fo:null};azOff=0;
-  document.body.classList.add('explore');xBtn.setAttribute('aria-pressed','true');xLbl.textContent='Back to the page';
+  document.body.classList.add('explore');dispatchEvent(new Event('scroll'));xBtn.setAttribute('aria-pressed','true');xLbl.textContent='Back to the page';
   const el=document.documentElement;if(el.requestFullscreen&&!document.fullscreenElement)el.requestFullscreen({navigationUI:'hide'}).catch(()=>{})}
-function exitExplore(){if(!free)return;free=null;PTR.clear();document.body.classList.remove('explore');xBtn.setAttribute('aria-pressed','false');xLbl.textContent='Explore the map';
+function exitExplore(){if(!free)return;free=null;PTR.clear();document.body.classList.remove('explore');dispatchEvent(new Event('scroll'));xBtn.setAttribute('aria-pressed','false');xLbl.textContent='Explore the map';
   if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}
 if(xBtn){xBtn.hidden=false;xBtn.onclick=()=>free?exitExplore():enterExplore()}
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&free)exitExplore()});
@@ -643,9 +643,10 @@ regionReady.then(()=>fetch('/topo/chart.json')).then(r=>r.json()).then(C=>{const
 // ---------- live aircraft ----------
 // /flights.json is nginx's 5-second cache of adsb.fi's open ADS-B feed around the city (see nginx.conf), so every visitor
 // shares one upstream request. Between polls each plane is dead-reckoned from its ground speed, track and climb rate.
-// the HUD is fixed to the bottom of the window: when the footer scrolls in, lift it so it sits above the credits
-{const hud=document.querySelector('.hud'),ft=document.querySelector('.foot');
- if(hud&&ft){const lift=()=>{const o=Math.max(0,innerHeight-ft.getBoundingClientRect().top);hud.style.transform=o?`translateY(${-o}px)`:''};
+// the HUD and the explore button are fixed to the bottom of the window: when the footer scrolls in, lift them above the credits
+{const fx=[document.querySelector('.hud'),document.getElementById('explore')].filter(Boolean),ft=document.querySelector('.foot');
+ if(fx.length&&ft){const lift=()=>{const o=document.body.classList.contains('explore')?0:Math.max(0,innerHeight-ft.getBoundingClientRect().top);
+    for(const e of fx)e.style.transform=o&&e.offsetTop>innerHeight/2?`translateY(${-o}px)`:''};   // only what sits at the bottom (on phones the button is at the top)
   addEventListener('scroll',lift,{passive:true});addEventListener('resize',lift);lift()}}
 const FL=new Map(),KT=.514444,FPM=.00508,FT=.3048,airEl=document.getElementById('air');
 const flArr=new Float32Array(FLMAX*(FLTR+1)*8);const flVao=gl.createVertexArray();gl.bindVertexArray(flVao);const flBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,flBuf);gl.bufferData(gl.ARRAY_BUFFER,flArr.byteLength,gl.DYNAMIC_DRAW);
