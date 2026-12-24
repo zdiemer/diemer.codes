@@ -20,7 +20,7 @@ if ! ls "${HERE}"/content/posts/*.md >/dev/null 2>&1; then
   exit 1
 fi
 
-if command -v docker >/dev/null; then
+if command -v docker >/dev/null && docker info >/dev/null 2>&1; then
   echo "==> Building ${IMAGE} (docker)"
   docker build -t "${IMAGE}" "${HERE}"
   echo "==> Pushing ${IMAGE}"
