@@ -2,3 +2,4 @@ node_modules/
 dist/
 .astro/
 values.local.yaml
+__pycache__/
