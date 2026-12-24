@@ -53,30 +53,58 @@ const vec3 INK=vec3(.95,.99,.98),ACC=vec3(1.,.42,.29);`;
 
 // terrain: positions come from gl_VertexID, so the attribute is just elevation + gradient
 const T=prog(`#version 300 es
-in float e;in vec2 g;uniform mat4 PV;uniform ivec2 N;uniform vec2 O;uniform float C,EX;out vec3 wp;out float el;out vec3 nr;
-void main(){int i=gl_VertexID%N.x,j=gl_VertexID/N.x;vec2 xz=O+vec2(float(i),float(j))*C;float y=max(e,0.);
+in float e;in vec2 g;uniform mat4 PV;uniform ivec2 N;uniform vec2 O;uniform float C,EX;uniform sampler2D wt;uniform vec4 rb;out vec3 wp;out float el,wv;out vec3 nr;
+void main(){int i=gl_VertexID%N.x,j=gl_VertexID/N.x;vec2 xz=O+vec2(float(i),float(j))*C;wv=texture(wt,(xz-rb.xy)/(rb.zw-rb.xy)).r;float y=e<0.?max(e,wv):e;
   wp=vec3(xz.x,y*EX,xz.y);el=e;nr=normalize(vec3(-g.x*EX,1.,-g.y*EX));gl_Position=PV*vec4(wp,1.);}`,
 `#version 300 es
-precision highp float;in vec3 wp;in float el;in vec3 nr;out vec4 o;uniform vec4 hole;${COMMON}
+precision highp float;in vec3 wp;in float el,wv;in vec3 nr;out vec4 o;uniform vec4 hole,tw,sw;${COMMON}
+// tidal current (m/s, + floods into the bay): along the Gate's axis in the strait, spreading out radially beyond it; tw = gate x, z, speed, axis angle
+vec2 tflow(vec2 p){vec2 gp=p-tw.xy,ax=vec2(sin(tw.w),-cos(tw.w));float r=max(length(gp),1.);vec2 rad=dot(gp,ax)>0.?gp/r:-gp/r;
+  return normalize(mix(ax,rad,smoothstep(1200.,5000.,r)))*tw.z*pow(clamp(2400./max(r,700.),0.,1.),.85);}
 float ln(float v,float w){float f=max(fwidth(v),1e-5);return (1.-min(abs(fract(v-.5)-.5)/f/w,1.))*(1.-smoothstep(.22,.55,f));}
 void main(){
   if(hole.z>hole.x&&wp.x>hole.x&&wp.x<hole.z&&wp.z>hole.y&&wp.z<hole.w)discard;
   vec3 L=sunL();float sh=clamp(dot(nr,L),0.,1.),D=dayF(),Nn=nightF();
   vec3 lc=mix(vec3(.07,.27,.31),vec3(.15,.45,.47),smoothstep(0.,260.,el))*(vec3(.62)+.6*sh*D*sunC()*csh(wp.xz))*mix(1.,.3,Nn);
+  float d=el<0.?el-wv:el;      // height above the water as it stands now: low water uncovers the shoals; high water stops at the mapped shore (levees)
+  {float wet=(1.-smoothstep(0.,.9,d))*step(0.,d),flat_=step(el,0.)*step(0.,d);   // the wet band at the waterline; mudflats the tide has uncovered
+   vec3 fc=vec3(.17,.29,.29)*(vec3(.68)+.4*sh*D*sunC())+sunC()*csh(wp.xz)*pow(max(dot(reflect(-sunL(),nr),normalize(cam-wp)),0.),18.)*.22*D;
+   lc=mix(lc*(1.-.28*wet),fc*mix(1.,.35,Nn),flat_*.85);}
   vec3 wc=mix(vec3(.05,.2,.24),vec3(.025,.12,.16),smoothstep(0.,40.,-el))*mix(1.,.38,Nn);
-  {vec3 V=normalize(cam-wp);float n1=vnoise(wp.xz*.011+vec2(tim*.05,tim*.03)),n2=vnoise(wp.xz*.043-vec2(tim*.09,tim*.06));
-   vec3 wn=normalize(vec3((n1-.5)*.5+(n2-.5)*.3,1.,(vnoise(wp.xz*.013+tim*.04)-.5)*.5));
-   wc+=sunC()*csh(wp.xz)*pow(max(dot(reflect(-L,wn),V),0.),40.)*D*.55+vec3(.015,.04,.05)*n2*(1.-Nn);}
-  float fw=max(fwidth(el),1e-3);float lm=smoothstep(-fw,fw,el);
+  float foam=0.;
+  {vec3 V=normalize(cam-wp);vec2 p=wp.xz,fl=tflow(p),wd=wx.yz;float ws=length(wd),cs=length(fl);
+   // ripples carried by the current: two copies of the pattern, half a cycle apart, crossfaded so it can flow without stretching
+   float P=14.,f1=fract(tim/P),f2=fract(tim/P+.5),w1=1.-abs(2.*f1-1.);
+   vec2 q1=p-fl*f1*P-wd*f1*P*.6,q2=p-fl*f2*P-wd*f2*P*.6+vec2(37.,91.);
+   float n1=mix(vnoise(q2*.011),vnoise(q1*.011),w1),n2=mix(vnoise(q2*.043),vnoise(q1*.043),w1);
+   float wa=.35+.07*ws;
+   vec3 wn=vec3(((n1-.5)*.5+(n2-.5)*.3)*wa,1.,((mix(vnoise(q2*.013+5.),vnoise(q1*.013+5.),w1))-.5)*.5*wa);
+   // swell off the coast (sw = travel direction, height m, period s) at its deep-water wavelength; surf where it breaks
+   float om=smoothstep(tw.x+600.,tw.x-2600.,p.x),H=sw.z;
+   if(om*H>.01){float k=6.2832/(1.5613*sw.w*sw.w),ph=dot(p-tw.xy,sw.xy)*k-6.2832/sw.w*tim,aa=1.-smoothstep(.25,.9,fwidth(ph)/6.2832);
+     vec2 d2=vec2(sw.x*.978-sw.y*.208,sw.x*.208+sw.y*.978);float ph2=dot(p-tw.xy,d2)*k*1.37-6.2832/(sw.w*.85)*tim+1.7,
+       a2=1.-smoothstep(.25,.9,fwidth(ph2)/6.2832),br=.35+1.1*vnoise(p*.0019+3.);   // a second, crossing train, and crests broken into sets
+     wn.xz+=(sw.xy*cos(ph)*aa+d2*cos(ph2)*a2*.6)*.032*min(H,4.)*om*br;
+     float sz=smoothstep(11.,1.,-el)*step(el,0.);foam+=sz*om*min(1.,H/2.)*(smoothstep(.78,.97,sin(ph))*aa*.8*smoothstep(.32,.62,vnoise(vec2(dot(p,sw.xy)*.004,dot(p,vec2(-sw.y,sw.x))*.011)-vec2(0.,tim*.02)))+.45*smoothstep(2.5,.3,-d));}
+   // tide rips where the current runs hard, streaked along the flow; whitecaps in a strong wind
+   {vec2 ax=vec2(sin(tw.w),-cos(tw.w)),px=vec2(-ax.y,ax.x),r1=q1-tw.xy,r2=q2-tw.xy;
+    float st=mix(vnoise(vec2(dot(r2,ax)*.0045,dot(r2,px)*.024)),vnoise(vec2(dot(r1,ax)*.0045,dot(r1,px)*.024)),w1)
+            *mix(vnoise(r2*.0011+7.),vnoise(r1*.0011+7.),w1);
+    foam+=smoothstep(.36,.6,st)*smoothstep(.6,2.2,cs)*.45*(1.-smoothstep(.3,.9,fwidth(dot(p,px)*.024)));}
+   foam+=smoothstep(.8,.93,n2)*smoothstep(6.,13.,ws)*.5;
+   wn=normalize(wn);
+   wc+=sunC()*csh(wp.xz)*pow(max(dot(reflect(-L,wn),V),0.),40.)*D*.55+vec3(.015,.04,.05)*n2*(1.-Nn);
+   wc=mix(wc,vec3(.86,.93,.93)*(vec3(.45)+.6*D*sunC())*mix(1.,.3,Nn),clamp(foam,0.,1.)*smoothstep(0.,-.4,d));}
+  float fw=max(fwidth(el),1e-3);float lm=smoothstep(-fw,fw,d);
   vec3 c=mix(wc,lc,lm);
   float s=spot(wp.xz),r=ripple(wp.xz),fo=focus(wp.xz);
-  float minor=ln(el/10.,1.),major=ln(el/50.,1.4),coast=1.-min(abs(el)/fw/1.3,1.);
+  float minor=ln(el/10.,1.),major=ln(el/50.,1.4),coast=(1.-min(abs(d)/fw/1.3,1.))*smoothstep(1e-4,1e-3,fwidth(el));
   float a=lm*(minor*(.22+.25*s+.12*fo)+major*(.55+.3*s))+(1.-lm)*ln(el/10.,1.)*.16+coast*.85;
   a=min(a+r*.7*(minor+major+coast*.5),1.);
   vec3 col=mix(mix(INK,vec3(.4,.66,.7),Nn),ACC,clamp(s*1.2+r,0.,1.));
   c=mix(c,col,a*(1.-.4*Nn*(1.-s)));
   c=fogit(c,wp);o=vec4(mix(bg,c,edgeA(wp.xz)),1.);}`,
-['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','N','O','C','EX','hole']);
+['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','N','O','C','EX','hole','wt','rb','tw','sw']);
 
 // buildings: Int16 x4 = x*2, z*2, base*4, height*4 (0 on the bottom ring)
 const B=prog(`#version 300 es
@@ -378,6 +406,43 @@ const setLive=v=>{live=v;try{localStorage.setItem('topo-time',v?'live':'tour')}c
   if(skyEl&&!v)skyEl.textContent='scripted';else if(skyEl&&WX.ok)skyEl.textContent=WX.label+(WX.temp!=null?` · ${Math.round(WX.temp*9/5+32)}°F`:'')};
 tmBtn?.addEventListener('click',()=>setLive(!live));setLive(live);
 pollWx();setInterval(pollWx,300000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollWx()});
+// ---------- water: tides, the Golden Gate current, ocean swell (NOAA CO-OPS + NDBC, via nginx /water/*) ----------
+// msl: mean sea level above NAVD88 at each station (CO-OPS datums); the map's shoreline is taken as mean sea level
+const TST=[['9414290',37.8063,-122.4659,.969],['9414750',37.7717,-122.3,.981],['9414523',37.5068,-122.2119,.982],['9414863',37.9283,-122.4,.996],['9415020',37.9962,-122.9767,.938]]
+  .map(([id,la,lo,msl])=>({id,x:toXZ(la,lo)[0],z:toXZ(la,lo)[1],msl,pr:null,obs:null}));
+const GATE=toXZ(37.8125,-122.477),WTN=32,wtex=gl.createTexture(),WF=new Float32Array(WTN*WTN);
+const WA={cur:[],ax:61*Math.PI/180,sw:{h:0,t:12,dir:270},ok:0};
+gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,wtex);gl.texImage2D(gl.TEXTURE_2D,0,gl.R16F,1,1,0,gl.RED,gl.FLOAT,new Float32Array([0]));
+for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+gl.activeTexture(gl.TEXTURE0);
+const utc=s=>Date.parse(s.replace(' ','T')+':00Z');
+function lerpT(a,t){if(!a||!a.length)return null;if(t<=a[0][0])return a[0][1];for(let i=1;i<a.length;i++)if(t<=a[i][0]){const[t0,v0]=a[i-1],[t1,v1]=a[i];return v0+(v1-v0)*(t-t0)/(t1-t0)}return a[a.length-1][1]}
+// level at a station: the prediction, plus the surge the latest observation shows over it
+function tideAt(st,t){const p=lerpT(st.pr,t);if(p==null)return null;let sg=0;if(st.obs){const po=lerpT(st.pr,st.obs[0]);if(po!=null)sg=Math.max(-.8,Math.min(.8,st.obs[1]-po))}return p+sg}
+// current at the bay entrance, m/s (+ flood): eased between NOAA's predicted slacks and maxima
+function curAt(t){const c=WA.cur;if(c.length<2)return 0;for(let i=1;i<c.length;i++)if(t<=c[i][0]){const[t0,v0]=c[i-1],[t1,v1]=c[i];if(t<t0)return 0;const u=(t-t0)/(t1-t0);return (v0+(v1-v0)*(1-Math.cos(Math.PI*u))/2)/100}return 0}
+async function pollTides(){const get=u=>fetch(u).then(r=>r.ok?r.json():null).catch(()=>null);
+  await Promise.all(TST.map(async st=>{const d=await get(`/water/tide/${st.id}.json`);if(d&&d.predictions)st.pr=d.predictions.map(q=>[utc(q.t),+q.v])}));
+  const c=await get('/water/current.json'),cp=c&&c.current_predictions&&c.current_predictions.cp;
+  if(cp&&cp.length){WA.cur=cp.map(q=>[utc(q.Time),+q.Velocity_Major]);if(cp[0].meanFloodDir!=null)WA.ax=cp[0].meanFloodDir*Math.PI/180}}
+const CMP={N:0,NNE:22.5,NE:45,ENE:67.5,E:90,ESE:112.5,SE:135,SSE:157.5,S:180,SSW:202.5,SW:225,WSW:247.5,W:270,WNW:292.5,NW:315,NNW:337.5};
+async function pollWater(){const get=u=>fetch(u).then(r=>r.ok?r.json():null).catch(()=>null);
+  await Promise.all(TST.map(async st=>{const d=await get(`/water/level/${st.id}.json`),q=d&&d.data&&d.data[0];if(q&&q.v!=='')st.obs=[utc(q.t),+q.v]}));
+  try{const r=await fetch('/water/swell.txt');if(r.ok){const tx=await r.text(),h=/Swell:\s*([\d.]+)\s*ft/.exec(tx),pe=/Swell:[\s\S]*?Period:\s*([\d.]+)/.exec(tx),dr=/Swell:[\s\S]*?Direction:\s*([A-Z]+)/.exec(tx);
+    if(h)WA.sw={h:+h[1]*.3048,t:pe?+pe[1]:12,dir:dr&&CMP[dr[1]]!=null?CMP[dr[1]]:270}}}catch(e){}
+  WA.ok=1}
+let wtT=0;const tideEl=document.getElementById('tide');
+function stepWater(now){if(now-wtT<3000)return;wtT=now;const t=Date.now(),pts=[];
+  for(const st of TST){const v=tideAt(st,t);if(v!=null)pts.push([st.x,st.z,v-st.msl])}if(!pts.length)return;
+  for(let j=0;j<WTN;j++)for(let i=0;i<WTN;i++){const x=RB[0]+(i+.5)/WTN*(RB[2]-RB[0]),z=RB[1]+(j+.5)/WTN*(RB[3]-RB[1]);let sw=0,sv=0;
+    for(const[px,pz,v]of pts){const w=1/((x-px)**2+(z-pz)**2+4e6);sw+=w;sv+=w*v}WF[j*WTN+i]=sv/sw}
+  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,wtex);gl.texImage2D(gl.TEXTURE_2D,0,gl.R16F,WTN,WTN,0,gl.RED,gl.FLOAT,WF);gl.activeTexture(gl.TEXTURE0);
+  const sf=TST[0],a=tideAt(sf,t),b=tideAt(sf,t+6e5);
+  if(tideEl&&a!=null){const c=curAt(t),kt=Math.abs(c)*1.944;
+    tideEl.textContent=`${((a-.018)*3.2808).toFixed(1)} ft ${b>a+.005?'↑':b<a-.005?'↓':'·'} · ${kt<.25?'slack':(c>0?'flood ':'ebb ')+kt.toFixed(1)+' kt'}`}}
+const waterAt=(x,z)=>{if(!WA.ok)return null;const u=Math.min(WTN-1.001,Math.max(0,(x-RB[0])/(RB[2]-RB[0])*WTN-.5)),v=Math.min(WTN-1.001,Math.max(0,(z-RB[1])/(RB[3]-RB[1])*WTN-.5)),
+  i=u|0,j=v|0,a=u-i,b=v-j,k=j*WTN+i;return WF[k]*(1-a)*(1-b)+WF[k+1]*a*(1-b)+WF[k+WTN]*(1-a)*b+WF[k+WTN+1]*a*b};
+pollTides().then(pollWater);setInterval(pollTides,1800000);setInterval(pollWater,360000);
 const SFT=new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',hour:'numeric',minute:'2-digit',hourCycle:'h23'});
 // rain: streaks in a box around the view, sized to the zoom so they read at any distance
 const RNN=coarse?350:900,rnA=new Float32Array(RNN*8),RNS=[...Array(RNN)].map(()=>[rnd(),rnd(),rnd(),.5+rnd()*.5]);
@@ -465,6 +530,7 @@ let ROOF=null;const surf=(x,z)=>{let s=land(x,z);if(ROOF){const i=Math.round((x-
 let rVao=null,rN=0,rlVao=null,rlN=0,rbVao=null,rbN=0;
 async function buildRegion(){const d=await RGP;if(!d)return;const m=d.meta,q=i16(await unz(d.dem)),nx=m.nx,nz=m.nz,D=new Float32Array(nx*nz);
   for(let i=0;i<D.length;i++)D[i]=q[i]/10;
+  {const st=[(nz-1)*nx];D[st[0]]=-60;while(st.length){const k=st.pop(),i=k%nx;for(const n of [k-nx,k+nx,i>0?k-1:-1,i<nx-1?k+1:-1])if(n>=0&&n<D.length&&q[n]===0&&D[n]===0){D[n]=-60;st.push(n)}}}
   const S=coarse?2:1,A=new Float32Array(nx*nz*3),h=v=>Math.max(0,v);
   for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const k=j*nx+i,l=D[j*nx+Math.max(0,i-S)],r=D[j*nx+Math.min(nx-1,i+S)],u=D[Math.max(0,j-S)*nx+i],dn=D[Math.min(nz-1,j+S)*nx+i];
     A[k*3]=D[k];A[k*3+1]=(h(r)-h(l))/(2*S*m.cell);A[k*3+2]=(h(dn)-h(u))/(2*S*m.cell)}
@@ -826,7 +892,8 @@ function frame(now){
     else if(hp){const f=hp.fix,rt=route(f.cs);rl.innerHTML=`<b>${esc(f.cs)}</b>${f.type?` · ${esc(f.type)}`:''}<br>${rt?`<b>${esc(rt.codes)}</b><br><small>${esc(rt.cities)}</small><br>`:''}${f.desc?esc(f.desc)+'<br>':''}${f.op?esc(f.op)+'<br>':''}${f.gnd?'on the ground':f.ft.toLocaleString('en-US')+' ft'} · ${f.kt} kt${f.reg&&f.reg!==f.cs?' · '+esc(f.reg):''}`;
       ring.style.opacity=1;ring.style.transform=`translate(${hp.sx}px,${hp.sy}px)`}
     else if(found&&!coarse){const[la,lo]=toLL(...hit),g=elevA(...hit),r=surf(...hit)-Math.max(0,g);
-      rl.innerHTML=`${la.toFixed(4)}° N · ${(-lo).toFixed(4)}° W<br>${g<0?'depth '+Math.round(-g)+' m':'elev '+Math.round(g)+' m'}${r>2?' · roof +'+Math.round(r)+' m':''}`;
+      const wv=waterAt(...hit);
+      rl.innerHTML=`${la.toFixed(4)}° N · ${(-lo).toFixed(4)}° W<br>${g<Math.min(wv||0,0)?'depth '+Math.round(-g)+' m':'elev '+Math.round(g)+' m'}${r>2?' · roof +'+Math.round(r)+' m':''}${g<Math.min(wv||0,0)&&wv!=null?`<br>tide ${wv>=0?'+':''}${wv.toFixed(2)} m on mean sea level`:''}`;
       ring.style.opacity=1;ring.style.transform=`translate(${ms.sx}px,${ms.sy}px)`}else ring.style.opacity=0;
   }else{pres+=(0-pres)*.08;ring.style.opacity=0}
   // draw
@@ -836,7 +903,10 @@ function frame(now){
     gl.uniform4f(U.hit,hit[0],hit[1],camS.d*.035,pres);gl.uniform4f(U.clk,clk[0],clk[1],reduce||ct>4?-1:ct,clk[3]);
     gl.uniform4f(U.foc,fo?fo.xz[0]:0,fo?fo.xz[1]:0,fo?fo.r:1,fo?fo.w:0);gl.uniform1f(U.EX,EX);gl.uniform1f(U.tim,reduce?0:t);
     gl.uniform3f(U.sunD,...sunD);gl.uniform4f(U.lt,sky.day,sky.night,sky.warm,sky.k);gl.uniform4f(U.wx,cov,W8?WX.wu:0,W8?WX.wv:0,rain)};
-  gl.useProgram(T.p);setC(T.U);gl.uniform2i(T.U.N,NX,NZ);gl.uniform2f(T.U.O,X0,Z0);gl.uniform1f(T.U.C,CELL);
+  stepWater(now);
+  gl.useProgram(T.p);setC(T.U);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,wtex);gl.activeTexture(gl.TEXTURE0);gl.uniform1i(T.U.wt,1);gl.uniform4f(T.U.rb,...RB);
+  {const sb=WA.sw.dir*Math.PI/180;gl.uniform4f(T.U.tw,GATE[0],GATE[1],reduce?0:curAt(Date.now()),WA.ax);gl.uniform4f(T.U.sw,-Math.sin(sb),Math.cos(sb),WA.sw.h,Math.max(4,WA.sw.t))}
+  gl.uniform2i(T.U.N,NX,NZ);gl.uniform2f(T.U.O,X0,Z0);gl.uniform1f(T.U.C,CELL);
   gl.uniform4f(T.U.hole,0,0,0,0);gl.bindVertexArray(tVao);gl.drawElements(gl.TRIANGLES,tI.length,gl.UNSIGNED_INT,0);
   if(rVao){gl.uniform4f(T.U.hole,X0,Z0,X1,Z1);gl.uniform2i(T.U.N,RG.nx,RG.nz);gl.uniform2f(T.U.O,RG.x0,RG.z0);gl.uniform1f(T.U.C,RG.cell);
     gl.bindVertexArray(rVao);gl.drawElements(gl.TRIANGLES,rN,gl.UNSIGNED_INT,0)}

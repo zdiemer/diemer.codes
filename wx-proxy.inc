@@ -1,4 +1,4 @@
-# Shared by the /wx/ locations in default.conf: send nothing of the visitor's request upstream, cache 5 minutes.
+# Shared by the /wx/ and /water/ locations in default.conf: send nothing of the visitor's request upstream, cache 5 minutes.
 proxy_http_version 1.1;
 proxy_pass_request_headers off;
 proxy_pass_request_body off;
