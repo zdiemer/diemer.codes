@@ -1,0 +1,1 @@
+{"a":{"AYSE":["NIS","Simberi Island"],"CYYZ":["YYZ","Toronto"],"KJFK":["JFK","New York"],"KORD":["ORD","Chicago"],"LTFM":["IST","Istanbul"],"LYBE":["BEG","Belgrad"],"ZSPD":["PVG","Shanghai"]},"r":{"500":"LYBE-KJFK","501":"KJFK-LYBE","506":"LYBE-KORD","507":"KORD-LYBE","508":"LYBE-CYYZ","509":"CYYZ-LYBE","83U":"AYSE-LTFM","986":"LYBE-ZSPD","987":"ZSPD-LYBE"}}

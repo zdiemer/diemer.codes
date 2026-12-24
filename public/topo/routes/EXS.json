@@ -1,0 +1,1 @@
+{"a":{"EGCC":["MAN","Manchester"],"EGNM":["LBA","Leeds"],"EGNT":["NCL","Newcastle"],"EGNX":["EMA","Nottingham"],"KEWR":["EWR","Newark"],"KGLW":["GLW","Glasgow"],"LTBS":["DLM","Dalaman"]},"r":{"152Z":"LTBS-KGLW","73":"EGNX-KEWR","74":"KEWR-EGNX","75":"EGNT-KEWR","76":"KEWR-EGNT","77":"EGCC-KEWR","87":"EGNM-KEWR","88":"KEWR-EGNM"}}

@@ -1,0 +1,1 @@
+{"a":{"EDDF":["FRA","Frankfurt-am-Main"],"KJFK":["JFK","New York"],"KORD":["ORD","Chicago"],"LIBR":["BDS","Brindisi"],"LIMC":["MXP","Milan"]},"r":{"631":"KORD-LIMC","632":"LIMC-KJFK","661":"KORD-LIBR","662":"KJFK-LIMC","671":"KJFK-LIMC","8189":"KORD-EDDF"}}

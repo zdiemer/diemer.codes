@@ -425,15 +425,20 @@ async function pollFlights(){
     const gnd=a.alt_baro==='ground',y=gnd?3:a.alt_geom!=null?Math.max(3,a.alt_geom*FT+32):(+a.alt_baro||0)*FT,trk=(a.track??a.true_heading??0)*Math.PI/180,v=(a.gs||0)*KT*(gnd&&(a.gs||0)<3?0:1);
     const f={x,y,z,vx:Math.sin(trk)*v,vz:-Math.cos(trk)*v,vy:gnd?0:(a.geom_rate??a.baro_rate??0)*FPM,gnd,t0:tn-(a.seen_pos||0)-age,
       cs:(a.flight||'').trim()||a.r||a.hex,type:a.t||'',desc:titleCase(a.desc),op:titleCase(a.ownOp),reg:a.r||'',ft:Math.round((typeof a.alt_baro==='number'?a.alt_baro:a.alt_geom??0)/25)*25,kt:Math.round(a.gs||0)};
-    seen.add(a.hex);if(!gnd)aloft++;const o=FL.get(a.hex);
+    seen.add(a.hex);if(!gnd)aloft++;wantRoutes(f.cs);const o=FL.get(a.hex);
     if(o)Object.assign(o,{fix:f});else FL.set(a.hex,{fix:f,dx:x,dy:y,dz:z,a:0,tr:[],lastTr:0,el:null,sx:-1e4,sy:-1e4,vis:0})}
   for(const[k,o]of FL)if(!seen.has(k))o.gone=(o.gone||0)+1;else o.gone=0;
   if(airEl)airEl.textContent=String(aloft)}
-// scheduled routes by callsign (tools/topo/routes.py): only flights that touch SFO, OAK or SJC are listed
-let RT=null;fetch('/topo/routes.json').then(r=>r.json()).then(d=>{RT=d}).catch(()=>{});
-function route(cs){const r=RT?.r[cs];if(!r)return null;const st=r.split('-').map(c=>RT.a[c]||[c,c]);
+// scheduled routes by callsign (tools/topo/routes.py): one file per airline code, fetched the first time that airline
+// shows up. A callsign is the airline code plus a flight number (UAL2229 -> routes/UAL.json, "2229").
+const RS=new Map();let RIDX=null;
+const ridx=fetch('/topo/routes/index.json').then(r=>r.json()).then(l=>{RIDX=new Set(l)}).catch(()=>{});
+const splitCs=cs=>{const m=/^([A-Z]{2,3})(\d[0-9A-Z]*)$/.exec(cs||'');return m?[m[1],m[2]]:null};
+function wantRoutes(cs){const p=splitCs(cs);if(!p||RS.has(p[0])||!RIDX?.has(p[0]))return;
+  RS.set(p[0],null);fetch(`/topo/routes/${p[0]}.json`).then(r=>r.ok?r.json():null).then(d=>{if(d)RS.set(p[0],d)}).catch(()=>{})}
+function route(cs){const p=splitCs(cs),S=p&&RS.get(p[0]),r=S?.r[p[1]];if(!r)return null;const st=r.split('-').map(c=>S.a[c]||[c,c]);
   return{codes:st.map(a=>a[0]).join(' → '),cities:st.map(a=>a[1]).join(' → '),short:st.map(a=>a[0]).join('→')}}
-pollFlights();setInterval(pollFlights,6000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollFlights()});
+ridx.then(pollFlights);setInterval(pollFlights,6000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollFlights()});
 function stepFlights(t,dt,put,Nn){
   let fq=0,n=0;const k=reduce?1:1-Math.exp(-dt*2.2);
   for(const[h,o]of FL){const f=o.fix,e=Math.min(25,Math.max(0,t-f.t0));

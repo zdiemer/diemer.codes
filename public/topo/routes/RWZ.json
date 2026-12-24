@@ -1,0 +1,1 @@
+{"a":{"UELL":["NER","Chulman"],"UHBB":["BQS","Blagoveschensk"],"UNNT":["OVB","Novosibirsk"],"URKK":["KRR","Krasnodar"],"UUDD":["DME","Moscow"]},"r":{"4245":"URKK-UNNT-UELL","4246":"UELL-UNNT-URKK","4249":"UUDD-UNNT-UELL","4250":"UELL-UNNT-UUDD","4275":"UUDD-UNNT-UHBB","4276":"UHBB-UNNT-UUDD","4277":"UUDD-UNNT-UHBB","4278":"UHBB-UNNT-UUDD"}}
