@@ -144,6 +144,18 @@ void main(){vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cam-wp)<0.)n=-n;
   vec3 c=vec3(.95,.96,.95)*(vec3(.42)+.68*sh*D*sunC())*mix(1.,.34,Nn)+vec3(.05,.04,.03)*Nn*step(.5,n.y);
   o=vec4(fogit(c,wp),al);}`,
 ['PV','cam','bg','fogR','bnd','hit','clk','foc','tod','tim','EX']);
+// transit vehicles: an instanced box. p = unit box (x, z in -.5..5, y 0..1, length along +z); ia = x, y, z, heading; ib = length, width, height, alpha; ic = colour
+const VH=prog(`#version 300 es
+in vec3 p;in vec4 ia;in vec4 ib;in vec3 ic;uniform mat4 PV;uniform float EX;out vec3 wp;out float al;out vec3 cl;out float up;
+void main(){float h=ia.w;vec3 q=p*vec3(ib.y,ib.z,ib.x);al=ib.w;cl=ic;up=p.y;
+  vec3 w=vec3(q.x*cos(h)+q.z*sin(h),q.y,q.x*sin(h)-q.z*cos(h));wp=vec3(ia.x,ia.y*EX,ia.z)+w;gl_Position=PV*vec4(wp,1.);}`,
+`#version 300 es
+precision highp float;in vec3 wp;in float al;in vec3 cl;in float up;out vec4 o;${COMMON}
+void main(){vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cam-wp)<0.)n=-n;
+  float sh=clamp(dot(n,sunL()),0.,1.),D=dayF(),Nn=nightF();
+  vec3 c=cl*(vec3(.5)+.6*sh*D*sunC())*mix(1.,.45,Nn)+cl*.55*Nn*smoothstep(.25,.6,up)*(1.-step(.5,n.y));   // lit windows at night
+  o=vec4(fogit(c,wp),al);}`,
+['PV','cam','bg','fogR','bnd','hit','clk','foc','tod','tim','EX']);
 // fog: camera-facing soft puffs, instanced. a = x, y, z, size; b = alpha, seed
 const FG=prog(`#version 300 es
 in vec2 q;in vec4 a;in vec3 b;uniform mat4 PV;uniform vec3 cR,cU;uniform float EX;out vec2 uv;out float al,sd,gy;out vec3 wp;
@@ -412,6 +424,98 @@ async function buildRegion(){const d=await RGP;if(!d)return;const m=d.meta,q=i16
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,I.subarray(0,ii),gl.STATIC_DRAW);rbN=ii;
   // from here on the map fades out at the region's edge, not the city's
   bnd[0]=m.x0;bnd[1]=m.z0;bnd[2]=m.x0+(nx-1)*m.cell;bnd[3]=m.z0+(nz-1)*m.cell}
+// ---------- transit: rail + ferry lines (OSM), BART trains from BART's GTFS-realtime, everyone else's GPS from 511 ----------
+// a minimal protobuf reader: field number -> values (varints as numbers, length-delimited as [start, end], fixed as offsets)
+function pb(u,s=0,e=u.length){const f={};let i=s;const vi=()=>{let x=0,m=1,b;do{b=u[i++];x+=(b&127)*m;m*=128}while(b&128&&i<e);return x};
+  while(i<e){const k=vi(),no=Math.floor(k/8),wt=k%8;let v;
+    if(wt===0)v=vi();else if(wt===2){const n=vi();v=[i,i+n];i+=n}else if(wt===5){v=i;i+=4}else if(wt===1){v=i;i+=8}else break;
+    (f[no]||(f[no]=[])).push(v)}return f}
+const TD=new TextDecoder(),pbS=(u,f,n)=>f[n]?TD.decode(u.subarray(f[n][0][0],f[n][0][1])):'',pbM=(u,f,n)=>f[n]?pb(u,...f[n][0]):null,
+  pbF=(u,f,n)=>f[n]?new DataView(u.buffer,u.byteOffset+f[n][0],4).getFloat32(0,true):null;
+const TV=new Map(),trnEl=document.getElementById('trn');let TS=null,BT=null,trVao=null,trR=[],tvN=0;
+const TVMAX=4000,tvI=new Float32Array(TVMAX*11);
+// 511 operator ids -> name, colour, kind (b bus, r rail, f ferry); anything else is drawn grey as a bus
+const AG={SF:['Muni','#f0a030','b'],AC:['AC Transit','#57b86f','b'],SC:['VTA','#5b86e5','b'],SM:['SamTrans','#d46fb5','b'],CT:['Caltrain','#e5484d','r'],
+  GG:['Golden Gate Transit','#c75b52','b'],GF:['Golden Gate Ferry','#f2fafa','f'],SB:['SF Bay Ferry','#f2fafa','f'],AF:['Angel Island Ferry','#f2fafa','f'],
+  TF:['Treasure Island Ferry','#f2fafa','f'],SA:['SMART','#72c04e','r'],CE:['ACE','#a77ddb','r'],AM:['Capitol Corridor','#93a9c9','r'],
+  SI:['SFO AirTrain','#c3cbcf','r'],CC:['County Connection','#b9c6c6','b'],MA:['Marin Transit','#b9c6c6','b'],WC:['WestCAT','#b9c6c6','b']};
+const MUNIRAIL=/^(J|K|L|M|N|T|S|KT|F|E|PM|PH|C)$/;
+const hex=c=>[parseInt(c.slice(1,3),16)/255,parseInt(c.slice(3,5),16)/255,parseInt(c.slice(5,7),16)/255];
+function poly(a,k0){const P=[];let x=0,z=0;for(let k=k0;k<a.length;k+=2){x+=a[k];z+=a[k+1];P.push([x,z])}
+  const L=[0];for(let k=1;k<P.length;k++)L.push(L[k-1]+Math.hypot(P[k][0]-P[k-1][0],P[k][1]-P[k-1][1]));return{P,L,len:L[L.length-1]}}
+function along(g,f){const s=f*g.len;let k=1;while(k<g.P.length-1&&g.L[k]<s)k++;const a=g.P[k-1],b=g.P[k],u=g.L[k]>g.L[k-1]?(s-g.L[k-1])/(g.L[k]-g.L[k-1]):0;
+  return[a[0]+(b[0]-a[0])*Math.min(1,Math.max(0,u)),a[1]+(b[1]-a[1])*Math.min(1,Math.max(0,u)),Math.atan2(b[0]-a[0],-(b[1]-a[1]))]}
+async function buildTransit(){let d;try{d=await (await fetch('/topo/transit.json')).json()}catch(e){return}
+  TS=d.sys.map(s=>({n:s.n,c:hex(s.c)}));
+  const by=TS.map(()=>[]);for(const ln of d.lines){const g=poly(ln,1),v=by[ln[0]];
+    for(let k=1;k<g.P.length;k++){const[ax,az]=g.P[k-1],[bx,bz]=g.P[k],n=Math.max(1,Math.ceil(Math.hypot(bx-ax,bz-az)/60));
+      for(let q=0;q<n;q++){const x0=ax+(bx-ax)*q/n,z0=az+(bz-az)*q/n,x1=ax+(bx-ax)*(q+1)/n,z1=az+(bz-az)*(q+1)/n;v.push(x0,land(x0,z0)+4,z0,.62,x1,land(x1,z1)+4,z1,.62)}}}
+  const all=[];trR=by.map((v,i)=>{const r=[i,all.length/4,v.length/4];for(const x of v)all.push(x);return r}).filter(r=>r[2]);
+  trVao=gl.createVertexArray();gl.bindVertexArray(trVao);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(all),gl.STATIC_DRAW);
+  const l=gl.getAttribLocation(LN.p,'a');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.FLOAT,false,0,0);
+  const b=d.bart,seg={};for(const k in b.seg)seg[k]={run:b.seg[k][0],...poly(b.seg[k],1)};
+  BT={pid:b.pid,st:b.st,seg,pat:b.pat.map(([c,n,sn,q])=>({c:hex(c),n,line:sn.split('-')[0],q}))};
+  pollBart();setInterval(pollBart,15000);pollTransit();setInterval(pollTransit,60000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){pollBart();pollTransit()}})}
+// BART trains: placed from predicted times, between the platform before the first one listed and that platform
+function bartPat(u){let best=null,bs=-1;for(const p of BT.pat){const i=p.q.indexOf(u[0][0]);if(i<0)continue;let sc=0;
+    for(let k=1;k<Math.min(u.length,4);k++)if(p.q[i+k]===u[k][0])sc+=2;else break;if(p.q[p.q.length-1]===u[u.length-1][0])sc++;if(i>0)sc+=.5;
+    if(sc>bs){bs=sc;best={p,i}}}return best}
+function bartPos(v,now){const u=v.u,st=BT.st,at=(s,nx)=>{const g=nx!=null&&BT.seg[s+'>'+nx];return[st[s][0],st[s][1],g?along(g,0)[2]:v.h??0,s]};
+  for(let k=0;k<u.length;k++){const[s,ar,dp]=u[k];
+    if(now<ar){const pr=k?u[k-1][0]:v.pat&&v.pat.i>0?v.pat.p.q[v.pat.i-1]:null,g=pr!=null&&BT.seg[pr+'>'+s];if(!g)return at(s,u[k+1]?.[0]);
+      const t0=k?u[k-1][2]:ar-g.run,r=along(g,Math.min(1,Math.max(0,(now-t0)/Math.max(1,ar-t0))));return[r[0],r[1],r[2],s]}
+    if(now<=dp)return at(s,u[k+1]?.[0])}
+  const s=u[u.length-1][0];return at(s,null)}
+async function pollBart(){let u;try{const r=await fetch('/bart.pb');if(!r.ok)throw 0;u=new Uint8Array(await r.arrayBuffer())}catch(e){return}
+  const F=pb(u),H=pbM(u,F,1),ts=H&&H[3]?H[3][0]:Date.now()/1000,off=ts-Date.now()/1000,seen=new Set();
+  for(const er of F[2]||[]){const E=pb(u,...er),T=pbM(u,E,3);if(!T)continue;const u2=[];
+    for(const sr of T[2]||[]){const S=pb(u,...sr),p=BT.pid[pbS(u,S,4)];if(p==null)continue;const A=pbM(u,S,2),D=pbM(u,S,3),ar=A&&A[2]?A[2][0]:null,dp=D&&D[2]?D[2][0]:null;
+      if(ar==null&&dp==null)continue;u2.push([p,ar??dp,dp??ar])}
+    if(!u2.length)continue;const key='B'+pbS(u,E,1);seen.add(key);let v=TV.get(key);
+    if(!v){v={k:key,ag:'BA',a:0,x:NaN,z:0,h:0};TV.set(key,v)}
+    v.u=u2;v.off=off;v.pat=bartPat(u2);v.seen=performance.now();const pt=v.pat?.p;
+    v.c=pt?pt.c:[.25,.69,.9];v.L=180;v.W=3.2;v.name=pt?`BART · ${pt.line} line`:'BART';v.dest=BT.st[pt&&pt.q.lastIndexOf(u2[u2.length-1][0])>=v.pat.i?pt.q[pt.q.length-1]:u2[u2.length-1][0]][2]}   // the feed lists only the next stops
+  for(const[k,v]of TV)if(k[0]==='B'&&!seen.has(k))v.gone=1;countTransit()}
+// everyone else: 511's regional GTFS-realtime vehicle positions, via /transit.pb (204 until a 511 key is configured)
+async function pollTransit(){let u;try{const r=await fetch('/transit.pb');if(r.status!==200)return;u=new Uint8Array(await r.arrayBuffer())}catch(e){return}
+  const F=pb(u),now=performance.now(),seen=new Set();
+  for(const er of F[2]||[]){const E=pb(u,...er),V=pbM(u,E,4);if(!V)continue;const P=pbM(u,V,2);if(!P)continue;
+    const la=pbF(u,P,1),lo=pbF(u,P,2);if(!la||!lo)continue;const T=pbM(u,V,1),D=pbM(u,V,8),id=pbS(u,E,1);
+    const trip=T?pbS(u,T,1):'',rid=T?pbS(u,T,5):'',vid=D?pbS(u,D,1)||pbS(u,D,2):'';
+    const pre=[id,trip,rid,vid].map(x=>(/^([A-Z0-9]{2}):/.exec(x)||[])[1]).find(Boolean)||'',ag=AG[pre],route=rid.replace(/^[A-Z0-9]{2}:/,'');
+    if(pre==='BA')continue;                                   // BART comes from its own feed
+    const[x,z]=toXZ(la,lo),key='V'+(id||vid);seen.add(key);let v=TV.get(key);
+    if(!v){v={k:key,a:0,x,z,h:0};TV.set(key,v)}
+    const kind=ag?ag[2]:'b',rail=kind==='r'||pre==='SF'&&MUNIRAIL.test(route);
+    Object.assign(v,{ag:pre,fx:x,fz:z,t0:now,br:pbF(u,P,3),sp:pbF(u,P,5)||0,seen:now,gone:0,route,vid:vid.replace(/^[A-Z0-9]{2}:/,''),
+      c:hex(ag?ag[1]:'#b9c6c6'),L:kind==='f'?40:pre==='CT'?200:rail?(MUNIRAIL.test(route)&&/^(PM|PH|C)$/.test(route)?9:46):12,W:kind==='f'?11:rail?2.8:2.6,
+      name:`${ag?ag[0]:pre||'Transit'}${route&&route!==(ag&&ag[0])?' · '+route:''}`,ferry:kind==='f'})}
+  for(const[k,v]of TV)if(k[0]==='V'&&!seen.has(k))v.gone=1;countTransit()}
+function countTransit(){if(trnEl){let n=0;for(const v of TV.values())if(!v.gone)n++;trnEl.textContent=String(n)}}
+function stepTransit(t,dt,eye,PV,W,Hh){tvN=0;if(!BT)return;const kpx=2*Math.tan(FOV/2)/Hh,k=reduce?1:1-Math.exp(-dt*2),wall=Date.now()/1000,now=performance.now();
+  for(const[key,v]of TV){let x,z,h;
+    if(v.u){const r=bartPos(v,wall+v.off);x=r[0];z=r[1];h=r[2];v.at=r[3]}
+    else{const e=Math.min(90,(now-v.t0)/1000),br=v.br!=null?v.br*Math.PI/180:null;x=v.fx+(br!=null?Math.sin(br)*v.sp*e:0);z=v.fz-(br!=null?Math.cos(br)*v.sp*e:0);
+      h=br!=null?br:v.h;if(now-v.seen>600000)v.gone=1}
+    if(isNaN(v.x)||Math.hypot(x-v.x,z-v.z)>3000){v.x=x;v.z=z;v.h=h}else{v.x+=(x-v.x)*k;v.z+=(z-v.z)*k;v.h+=((((h-v.h)*180/Math.PI+540)%360-180)*Math.PI/180)*Math.min(1,dt*3)}
+    v.a+=((v.gone?0:1)-v.a)*Math.min(1,dt*1.5);if(v.gone&&v.a<.02){TV.delete(key);continue}
+    const y=v.ferry?0:land(v.x,v.z)+1.5,ds=Math.hypot(v.x-eye[0],y*EX-eye[1],v.z-eye[2]),L=Math.max(v.L,ds*kpx*(coarse?13:10)),Wd=Math.max(v.W,ds*kpx*(coarse?5:4));
+    const w=PV[3]*v.x+PV[7]*y*EX+PV[11]*v.z+PV[15];v.vis=0;
+    if(w>0){v.sx=((PV[0]*v.x+PV[4]*y*EX+PV[8]*v.z+PV[12])/w*.5+.5)*W;v.sy=(-(PV[1]*v.x+PV[5]*y*EX+PV[9]*v.z+PV[13])/w*.5+.5)*Hh;v.vis=v.sx>0&&v.sx<W&&v.sy>0&&v.sy<Hh&&v.a>.3}
+    if(tvN<TVMAX){tvI.set([v.x,y,v.z,v.h,L,Wd,Wd*.85,v.a,...v.c],tvN*11);tvN++}}}
+function transitAt(sx,sy){let best=null,bd=18;for(const v of TV.values()){if(!v.vis)continue;const d=Math.hypot(v.sx-sx,v.sy-sy);if(d<bd){bd=d;best=v}}return best}
+function transitInfo(v){if(v.u){const now=Date.now()/1000+v.off,nx=v.u.find(q=>q[2]>=now)||v.u[v.u.length-1],m=Math.max(0,Math.round((nx[1]-now)/60)),here=nx[1]<=now;
+    return `<b>${esc(v.name)}</b><br>to ${esc(v.dest)}<br>${here?'at '+esc(BT.st[nx[0]][2]):'next '+esc(BT.st[nx[0]][2])+' · '+(m?m+' min':'arriving')}`}
+  return `<b>${esc(v.name)}</b>${v.vid?'<br>vehicle '+esc(v.vid):''}${v.sp>.5?'<br>'+Math.round(v.sp*2.237)+' mph':''}`}
+// a box, base at y=0, length along z
+const VHM=new Float32Array((()=>{const T=[],c=[[-.5,0,-.5],[.5,0,-.5],[.5,1,-.5],[-.5,1,-.5],[-.5,0,.5],[.5,0,.5],[.5,1,.5],[-.5,1,.5]];
+  for(const[a,b,d,e]of[[0,1,2,3],[5,4,7,6],[4,0,3,7],[1,5,6,2],[3,2,6,7],[4,5,1,0]])T.push(...c[a],...c[b],...c[d],...c[a],...c[d],...c[e]);return T})());
+const vhVao=gl.createVertexArray();gl.bindVertexArray(vhVao);
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,VHM,gl.STATIC_DRAW);
+{const l=gl.getAttribLocation(VH.p,'p');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,3,gl.FLOAT,false,0,0)}
+const vhBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vhBuf);gl.bufferData(gl.ARRAY_BUFFER,tvI.byteLength,gl.DYNAMIC_DRAW);
+for(const[nm,sz,of]of[['ia',4,0],['ib',4,16],['ic',3,32]]){const l=gl.getAttribLocation(VH.p,nm);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,sz,gl.FLOAT,false,44,of);gl.vertexAttribDivisor(l,1)}
 let bVao=null,bMain=0,bCoral=0,bCoralOff=0,bCrown=0,bCrownOff=0,bSutro=0,bSutroOff=0,bLk=0,bLkOff=0,grow0=-1;
 const TAC=toXZ(37.79517,-122.40279),COIT=[3009,-3593.5],FB=[4101,-2834],FBT=[4086,-2824];  // centres from the OSM outlines
 async function buildCity(){
@@ -609,8 +713,9 @@ function frame(now){
         hit=[eye[0]+dir[0]*b,eye[2]+dir[2]*b];found=true;break}
       prev=s;s+=Math.max(6,s*.006)}
     pres+=((found?1:0)-pres)*.12;
-    const hp=coarse?null:planeAt(ms.sx,ms.sy);
-    if(hp){const f=hp.fix,rt=route(f.cs);rl.innerHTML=`<b>${esc(f.cs)}</b>${f.type?` · ${esc(f.type)}`:''}<br>${rt?`<b>${esc(rt.codes)}</b><br><small>${esc(rt.cities)}</small><br>`:''}${f.desc?esc(f.desc)+'<br>':''}${f.op?esc(f.op)+'<br>':''}${f.gnd?'on the ground':f.ft.toLocaleString('en-US')+' ft'} · ${f.kt} kt${f.reg&&f.reg!==f.cs?' · '+esc(f.reg):''}`;
+    const hp=coarse?null:planeAt(ms.sx,ms.sy),hv=hp||coarse?null:transitAt(ms.sx,ms.sy);
+    if(hv){rl.innerHTML=transitInfo(hv);ring.style.opacity=1;ring.style.transform=`translate(${hv.sx}px,${hv.sy}px)`}
+    else if(hp){const f=hp.fix,rt=route(f.cs);rl.innerHTML=`<b>${esc(f.cs)}</b>${f.type?` · ${esc(f.type)}`:''}<br>${rt?`<b>${esc(rt.codes)}</b><br><small>${esc(rt.cities)}</small><br>`:''}${f.desc?esc(f.desc)+'<br>':''}${f.op?esc(f.op)+'<br>':''}${f.gnd?'on the ground':f.ft.toLocaleString('en-US')+' ft'} · ${f.kt} kt${f.reg&&f.reg!==f.cs?' · '+esc(f.reg):''}`;
       ring.style.opacity=1;ring.style.transform=`translate(${hp.sx}px,${hp.sy}px)`}
     else if(found&&!coarse){const[la,lo]=toLL(...hit),g=elevA(...hit),r=surf(...hit)-Math.max(0,g);
       rl.innerHTML=`${la.toFixed(4)}° N · ${(-lo).toFixed(4)}° W<br>${g<0?'depth '+Math.round(-g)+' m':'elev '+Math.round(g)+' m'}${r>2?' · roof +'+Math.round(r)+' m':''}`;
@@ -639,6 +744,7 @@ function frame(now){
   gl.uniform3f(LN.U.col,.95+.05*Nn,.99-.24*Nn,.98-.54*Nn);gl.uniform1f(LN.U.am,1+.9*Nn);gl.drawArrays(gl.LINES,0,roadCount);
   gl.uniform3f(LN.U.col,1,.42,.29);gl.uniform1f(LN.U.am,1+.3*Nn);gl.drawArrays(gl.LINES,roadCount,bridgeCount);
   if(rlVao){gl.bindVertexArray(rlVao);gl.uniform3f(LN.U.col,.95+.05*Nn,.99-.24*Nn,.98-.54*Nn);gl.uniform1f(LN.U.am,1+.9*Nn);gl.drawArrays(gl.LINES,0,rlN)}
+  if(trVao){gl.bindVertexArray(trVao);gl.uniform1f(LN.U.am,1+.5*Nn);for(const[i,s0,n]of trR){gl.uniform3f(LN.U.col,...TS[i].c);gl.drawArrays(gl.LINES,s0,n)}}
   // traffic + ferries + aviation lights
   const mv=reduce?0:dt;let q=0;const fx=fwd[0],fz=fwd[2];
   const put=(x,y,z,sz,r,g,b,a)=>{pArr.set([x,y,z,sz,r,g,b,a],q*8);q++};
@@ -649,7 +755,9 @@ function frame(now){
     const[x,y,z]=lanePos(bt.l,bt.s);put(x,y+3,z,4.2,1,.97,.9,.95);
     for(let k=0;k<WK;k++){const a=lanePos(bt.l,bt.s-bt.d*k*22),b=lanePos(bt.l,bt.s-bt.d*(k+1)*22),al=.55*(1-k/WK);wArr.set([a[0],1,a[2],al,b[0],1,b[2],al*.8],wq);wq+=8}}
   for(const L of AVL){const bl=(t*.75+L.i*.37)%1<.5?1:.15;put(L.x,L.y,L.z,3.4,1,.16,.1,(.25+.75*Nn)*bl*(reduce?1:1))}
-  const flq=stepFlights(t,dt,put,Nn,eye);
+  const flq=stepFlights(t,dt,put,Nn,eye);stepTransit(t,dt,eye,PV,W,Hh);
+  if(tvN){gl.depthMask(true);gl.useProgram(VH.p);setC(VH.U);gl.bindVertexArray(vhVao);gl.bindBuffer(gl.ARRAY_BUFFER,vhBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,tvI,0,tvN*11);
+    gl.drawArraysInstanced(gl.TRIANGLES,0,36,tvN);gl.depthMask(false);gl.useProgram(LN.p);setC(LN.U)}
   if(plN){gl.depthMask(true);gl.useProgram(PL.p);setC(PL.U);gl.bindVertexArray(plVao);gl.bindBuffer(gl.ARRAY_BUFFER,plBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,plI,0,plN*8);
     gl.drawArraysInstanced(gl.TRIANGLES,0,PLN,plN);gl.depthMask(false);gl.useProgram(LN.p);setC(LN.U)}
   gl.bindVertexArray(wVao);gl.bindBuffer(gl.ARRAY_BUFFER,wBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,wArr);
@@ -714,5 +822,6 @@ requestAnimationFrame(frame);
 loadEl.textContent='raising 165,000 buildings…';
 await buildCity();
 buildRegion().catch(e=>console.error(e)).finally(()=>regionDone());
+regionReady.then(buildTransit).catch(e=>console.error(e));
 loadEl.style.opacity=0;setTimeout(()=>loadEl.remove(),700);
 }

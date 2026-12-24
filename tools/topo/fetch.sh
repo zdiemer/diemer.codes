@@ -30,3 +30,6 @@ git -C standing-data sparse-checkout set routes/schema-01 airports/schema-01
 # the rest of the Bay Area (python fetch_tiles11.py && python region.py tiles11 rroads.json rbldg.json region.json)
 overpass rroads.json '[out:json][timeout:240];way["highway"~"^(motorway|trunk|primary)$"](37.22,-122.80,38.14,-121.72);out geom tags;'
 overpass rbldg.json '[out:json][timeout:240];(way["building"]["height"](37.22,-122.80,38.14,-121.72);way["building"]["building:levels"~"^([6-9]|[1-9][0-9])$"](37.22,-122.80,38.14,-121.72););out geom tags;'
+# rail and ferry lines (python transit.py rtransit.json bart/ transit.json); `out geom` without `tags`, or members are dropped
+overpass rtransit.json '[out:json][timeout:240];relation["type"="route"]["route"~"^(subway|light_rail|train|tram|ferry|monorail)$"](37.22,-122.80,38.14,-121.72);out geom;'
+mkdir -p bart && curl -sL -m 120 -o bart.zip https://www.bart.gov/dev/schedules/google_transit.zip && unzip -qo bart.zip -d bart

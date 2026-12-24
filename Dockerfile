@@ -46,6 +46,7 @@ RUN set -eux; \
     grep -qr "flights.json" dist/_astro/; \
     test -s dist/topo/chart.json; \
     test "$(stat -c %s dist/topo/region.json)" -gt 1000000; \
+    test "$(stat -c %s dist/topo/transit.json)" -gt 50000; \
     test -s dist/topo/routes/index.json; \
     test -s dist/topo/routes/UAL.json; \
     test -s dist/rss.xml; \
@@ -62,6 +63,8 @@ RUN set -eux; \
 FROM nginx/nginx-unprivileged:1.31.9-alpine
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
+# A config nginx refuses would crash-loop the new pods: refuse it here instead.
+RUN nginx -t -q
 
 # Root-owned on purpose: nginx runs as 101 and only ever reads.
 COPY --from=build /src/dist/ /usr/share/nginx/html/

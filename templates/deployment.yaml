@@ -17,6 +17,9 @@ spec:
       {{- include "diemer-codes.selectorLabels" . | nindent 6 }}
   template:
     metadata:
+      annotations:
+        # rolls the pods when the 511 key changes: nginx reads the include only at start
+        checksum/transit: {{ .Values.transit.key511 | sha256sum | trunc 12 | quote }}
       labels:
         {{- include "diemer-codes.selectorLabels" . | nindent 8 }}
         {{- if .Values.ingress.enabled }}
@@ -96,6 +99,9 @@ spec:
               mountPath: /tmp
             - name: nginx-cache
               mountPath: /var/cache/nginx
+            - name: transit-key
+              mountPath: /etc/nginx/secrets
+              readOnly: true
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
       volumes:
@@ -103,6 +109,10 @@ spec:
           emptyDir:
             medium: Memory
             sizeLimit: 16Mi
+        - name: transit-key
+          secret:
+            secretName: {{ include "diemer-codes.fullname" . }}-transit
+            optional: true
         - name: nginx-cache
           emptyDir:
             medium: Memory
