@@ -64,6 +64,7 @@ RUN set -eux; \
 FROM nginx/nginx-unprivileged:1.31.9-alpine
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY wx-proxy.inc /etc/nginx/conf.d/wx-proxy.inc
 # A config nginx refuses would crash-loop the new pods: refuse it here instead.
 RUN nginx -t -q
 

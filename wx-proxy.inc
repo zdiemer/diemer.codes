@@ -1,0 +1,22 @@
+# Shared by the /wx/ locations in default.conf: send nothing of the visitor's request upstream, cache 5 minutes.
+proxy_http_version 1.1;
+proxy_pass_request_headers off;
+proxy_pass_request_body off;
+proxy_set_header User-Agent "topo-weather-map/1.0";
+proxy_set_header Accept "application/json";
+proxy_method GET;
+proxy_connect_timeout 4s;
+proxy_read_timeout 10s;
+proxy_cache wx;
+proxy_cache_valid 200 5m;
+proxy_cache_valid any 2m;
+proxy_cache_lock on;
+proxy_cache_lock_timeout 10s;
+proxy_cache_use_stale error timeout updating http_429 http_500 http_502 http_503 http_504;
+proxy_cache_background_update on;
+proxy_ignore_headers Cache-Control Expires Set-Cookie Vary;
+proxy_hide_header Cache-Control;
+proxy_hide_header Set-Cookie;
+proxy_hide_header Access-Control-Allow-Origin;
+proxy_hide_header X-Content-Type-Options;
+gzip_proxied any;
