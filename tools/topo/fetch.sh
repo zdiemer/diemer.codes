@@ -27,3 +27,6 @@ overpass runways.json '[out:json][timeout:90];(way["aeroway"="runway"](37.59,-12
 # flight routes by callsign (python routes.py standing-data <repo>/public/topo/routes)
 git clone -q --depth 1 --filter=blob:none --sparse https://github.com/vradarserver/standing-data.git
 git -C standing-data sparse-checkout set routes/schema-01 airports/schema-01
+# the rest of the Bay Area (python fetch_tiles11.py && python region.py tiles11 rroads.json rbldg.json region.json)
+overpass rroads.json '[out:json][timeout:240];way["highway"~"^(motorway|trunk|primary)$"](37.22,-122.80,38.14,-121.72);out geom tags;'
+overpass rbldg.json '[out:json][timeout:240];(way["building"]["height"](37.22,-122.80,38.14,-121.72);way["building"]["building:levels"~"^([6-9]|[1-9][0-9])$"](37.22,-122.80,38.14,-121.72););out geom tags;'

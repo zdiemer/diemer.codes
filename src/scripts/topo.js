@@ -11,6 +11,8 @@ const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches,coarse=match
 if(!gl||typeof DecompressionStream==='undefined'){cv.remove();loadEl.textContent='This map needs WebGL 2.';return}
 
 // ---------- data ----------
+const RGP=fetch('/topo/region.json').then(r=>r.ok?r.json():null).catch(()=>null);   // Bay Area around the tile (tools/topo/region.py)
+let regionDone;const regionReady=new Promise(r=>regionDone=r);
 let R;try{R=await (await fetch('/topo/sfdata.json')).json()}catch(e){loadEl.textContent='Map data could not load.';return}
 const M=R.meta,CELL=M.cell,NX=M.nx,NZ=M.nz,X0=M.x0,Z0=M.z0,X1=X0+(NX-1)*CELL,Z1=Z0+(NZ-1)*CELL;
 async function unz(b64){const s=atob(b64),n=s.length,u=new Uint8Array(n);for(let i=0;i<n;i++)u[i]=s.charCodeAt(i);
@@ -22,7 +24,13 @@ const toLL=(x,z)=>[M.lat0-z/M.my,M.lon0+x/M.mx];
 const dq=i16(await unz(R.dem));const DEM=new Float32Array(NX*NZ);for(let i=0;i<DEM.length;i++)DEM[i]=dq[i]/10;
 function elev(x,z){let fi=(x-X0)/CELL,fj=(z-Z0)/CELL;fi=Math.max(0,Math.min(NX-1.001,fi));fj=Math.max(0,Math.min(NZ-1.001,fj));
   const i=fi|0,j=fj|0,a=fi-i,b=fj-j,k=j*NX+i;return DEM[k]*(1-a)*(1-b)+DEM[k+1]*a*(1-b)+DEM[k+NX]*(1-a)*b+DEM[k+NX+1]*a*b}
-const land=(x,z)=>Math.max(0,elev(x,z));
+// outside the 24 m city tile, heights come from the 120 m region grid once it has loaded
+let RG=null;
+const inTile=(x,z)=>x>=X0&&x<=X1&&z>=Z0&&z<=Z1;
+function elevR(x,z){const g=RG;let fi=(x-g.x0)/g.cell,fj=(z-g.z0)/g.cell;if(fi<0||fj<0||fi>g.nx-1.001||fj>g.nz-1.001)return 0;
+  const i=fi|0,j=fj|0,a=fi-i,b=fj-j,k=j*g.nx+i,D=g.D;return D[k]*(1-a)*(1-b)+D[k+1]*a*(1-b)+D[k+g.nx]*(1-a)*b+D[k+g.nx+1]*a*b}
+const elevA=(x,z)=>inTile(x,z)||!RG?elev(x,z):elevR(x,z);
+const land=(x,z)=>Math.max(0,elevA(x,z));
 
 // ---------- GL helpers ----------
 function sh(t,s){const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(x));return x}
@@ -47,9 +55,10 @@ in float e;in vec2 g;uniform mat4 PV;uniform ivec2 N;uniform vec2 O;uniform floa
 void main(){int i=gl_VertexID%N.x,j=gl_VertexID/N.x;vec2 xz=O+vec2(float(i),float(j))*C;float y=max(e,0.);
   wp=vec3(xz.x,y*EX,xz.y);el=e;nr=normalize(vec3(-g.x*EX,1.,-g.y*EX));gl_Position=PV*vec4(wp,1.);}`,
 `#version 300 es
-precision highp float;in vec3 wp;in float el;in vec3 nr;out vec4 o;${COMMON}
+precision highp float;in vec3 wp;in float el;in vec3 nr;out vec4 o;uniform vec4 hole;${COMMON}
 float ln(float v,float w){float f=max(fwidth(v),1e-5);return (1.-min(abs(fract(v-.5)-.5)/f/w,1.))*(1.-smoothstep(.22,.55,f));}
 void main(){
+  if(hole.z>hole.x&&wp.x>hole.x&&wp.x<hole.z&&wp.z>hole.y&&wp.z<hole.w)discard;
   vec3 L=sunL();float sh=clamp(dot(nr,L),0.,1.),D=dayF(),Nn=nightF();
   vec3 lc=mix(vec3(.07,.27,.31),vec3(.15,.45,.47),smoothstep(0.,260.,el))*(vec3(.62)+.6*sh*D*sunC())*mix(1.,.3,Nn);
   vec3 wc=mix(vec3(.05,.2,.24),vec3(.025,.12,.16),smoothstep(0.,40.,-el))*mix(1.,.38,Nn);
@@ -65,12 +74,13 @@ void main(){
   vec3 col=mix(mix(INK,vec3(.4,.66,.7),Nn),ACC,clamp(s*1.2+r,0.,1.));
   c=mix(c,col,a*(1.-.4*Nn*(1.-s)));
   c=fogit(c,wp);o=vec4(mix(bg,c,edgeA(wp.xz)),1.);}`,
-['PV','cam','bg','fogR','bnd','hit','clk','foc','tod','tim','N','O','C','EX']);
+['PV','cam','bg','fogR','bnd','hit','clk','foc','tod','tim','N','O','C','EX','hole']);
 
 // buildings: Int16 x4 = x*2, z*2, base*4, height*4 (0 on the bottom ring)
 const B=prog(`#version 300 es
 in vec4 a;uniform mat4 PV;uniform float EX,grow;uniform vec2 go;out vec3 wp;out float hy;out float hb;
-void main(){vec2 xz=a.xy*.5;float d=floor(distance(xz,go)/160.)*160.;float g=clamp(grow*1.4-d/7000.,0.,1.);g=g*g*(3.-2.*g);
+uniform float xs;
+void main(){vec2 xz=a.xy*xs;float d=floor(distance(xz,go)/160.)*160.;float g=clamp(grow*1.4-d/7000.,0.,1.);g=g*g*(3.-2.*g);
   float y=(a.z+a.w*g)*.25;hy=y;hb=a.w*g*.25;wp=vec3(xz.x,y*EX,xz.y);gl_Position=PV*vec4(wp,1.);}`,
 `#version 300 es
 precision highp float;in vec3 wp;in float hy;in float hb;out vec4 o;uniform float coral;${COMMON}
@@ -99,7 +109,7 @@ void main(){
   vec3 cc=(ACC*(.62+.5*sh*D)+roof*.08)*mix(1.,1.15,Nn);
   c=mix(c,cc,clamp(co+s*.85+r*.6+fo*.18,0.,1.));
   c=fogit(c,wp);o=vec4(mix(bg,c,edgeA(wp.xz)),1.);}`,
-['PV','cam','bg','fogR','bnd','hit','clk','foc','tod','tim','EX','grow','go','coral']);
+['PV','cam','bg','fogR','bnd','hit','clk','foc','tod','tim','EX','grow','go','coral','xs']);
 
 // lines: roads + bridge cables. vec4 = x, y(m above sea), z, alpha
 const LN=prog(`#version 300 es
@@ -320,8 +330,8 @@ const ms={x:0,y:0,sx:0,sy:0,on:0},cs={x:0,y:0};let azOff=0,drag=null,clk=[0,0,-1
 // explore: full screen, page text hidden, camera under the visitor's control (drag pans, right/shift-drag turns and tilts,
 // wheel or pinch zooms, two-finger twist turns). `free` replaces the scroll-driven shot while it is set.
 let free=null;const PTR=new Map(),xBtn=document.getElementById('explore'),xLbl=xBtn?.querySelector('span');
-const clampF=()=>{free.d=Math.max(400,Math.min(95000,free.d));free.pt=Math.max(8,Math.min(88,free.pt));
-  free.tx=Math.max(X0-15000,Math.min(X1+26000,free.tx));free.tz=Math.max(Z0-12000,Math.min(Z1+26000,free.tz))};
+const clampF=()=>{free.d=Math.max(400,Math.min(130000,free.d));free.pt=Math.max(8,Math.min(88,free.pt));
+  free.tx=Math.max(bnd[0]-6000,Math.min(bnd[2]+6000,free.tx));free.tz=Math.max(bnd[1]-6000,Math.min(bnd[3]+6000,free.tz))};
 function panF(dx,dy){const u=free.d*2*Math.tan(FOV/2)/Hh,h=free.hd*Math.PI/180,s=1/Math.max(Math.sin(free.pt*Math.PI/180),.45);
   free.tx+=(-Math.cos(h)*dx+Math.sin(h)*dy*s)*u;free.tz+=(-Math.sin(h)*dx-Math.cos(h)*dy*s)*u;clampF()}
 function enterExplore(){if(free||!camS)return;free={tx:camS.tx,tz:camS.tz,ty:camS.ty,hd:camS.hd+azOff,pt:camS.pt,d:camS.d,fo:null};azOff=0;
@@ -366,6 +376,42 @@ function lerpShot(f){const SL=asp<.85?SHOTM:SHOT,i=Math.min(SL.length-2,Math.flo
 let ROOF=null;const surf=(x,z)=>{let s=land(x,z);if(ROOF){const i=Math.round((x-X0)/CELL),j=Math.round((z-Z0)/CELL);if(i>=0&&j>=0&&i<NX&&j<NZ)s=Math.max(s,ROOF[j*NX+i])}return s};
 
 // ---------- buildings ----------
+// ---------- the rest of the Bay Area: terrain, main roads, buildings 8 m and up ----------
+let rVao=null,rN=0,rlVao=null,rlN=0,rbVao=null,rbN=0;
+async function buildRegion(){const d=await RGP;if(!d)return;const m=d.meta,q=i16(await unz(d.dem)),nx=m.nx,nz=m.nz,D=new Float32Array(nx*nz);
+  for(let i=0;i<D.length;i++)D[i]=q[i]/10;
+  const S=coarse?2:1,A=new Float32Array(nx*nz*3),h=v=>Math.max(0,v);
+  for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const k=j*nx+i,l=D[j*nx+Math.max(0,i-S)],r=D[j*nx+Math.min(nx-1,i+S)],u=D[Math.max(0,j-S)*nx+i],dn=D[Math.min(nz-1,j+S)*nx+i];
+    A[k*3]=D[k];A[k*3+1]=(h(r)-h(l))/(2*S*m.cell);A[k*3+2]=(h(dn)-h(u))/(2*S*m.cell)}
+  const idx=[];for(let j=0;j+S<nz;j+=S)for(let i=0;i+S<nx;i+=S){const x=m.x0+i*m.cell,z=m.z0+j*m.cell;
+    if(x>=X0&&x+S*m.cell<=X1&&z>=Z0&&z+S*m.cell<=Z1)continue;                 // wholly inside the city tile
+    const a=j*nx+i,b=a+S,c=a+S*nx,e=c+S;idx.push(a,c,b,b,c,e)}
+  rVao=gl.createVertexArray();gl.bindVertexArray(rVao);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,A,gl.STATIC_DRAW);
+  let l=gl.getAttribLocation(T.p,'e');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,1,gl.FLOAT,false,12,0);
+  l=gl.getAttribLocation(T.p,'g');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,2,gl.FLOAT,false,12,4);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(idx),gl.STATIC_DRAW);rN=idx.length;
+  RG={x0:m.x0,z0:m.z0,cell:m.cell,nx,nz,D};
+  // roads, draped on the terrain every ~100 m
+  const AL=[.42,.34,.2],lv=[];
+  for(const rd of d.roads){const al=AL[rd[0]];let x=0,z=0,px=0,pz=0;for(let k=1;k<rd.length;k+=2){x+=rd[k];z+=rd[k+1];
+    if(k>1){const s=Math.max(1,Math.ceil(Math.hypot(x-px,z-pz)/100));for(let u=0;u<s;u++){const ax=px+(x-px)*u/s,az=pz+(z-pz)*u/s,bx=px+(x-px)*(u+1)/s,bz=pz+(z-pz)*(u+1)/s;
+      lv.push(ax,land(ax,az)+3,az,al,bx,land(bx,bz)+3,bz,al)}}px=x;pz=z}}
+  rlVao=gl.createVertexArray();gl.bindVertexArray(rlVao);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(lv),gl.STATIC_DRAW);
+  l=gl.getAttribLocation(LN.p,'a');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.FLOAT,false,0,0);rlN=lv.length/4;
+  // buildings: Int16 x4 in 2 m units (x, z) and quarter metres (base, height above base)
+  const ec=typeof earcut==='function'?earcut:(f=>{const o=[];for(let k=1;k<f.length/2-1;k++)o.push(0,k,k+1);return o});
+  let nv=0,ni=0;for(const b of d.bld){const n=(b.length-2)/2;nv+=n*2;ni+=n*6+(n-2)*3}
+  const V=new Int16Array(nv*4),I=new Uint32Array(ni),fl=new Float64Array(512);let v=0,ii=0;
+  for(const b of d.bld){const n=(b.length-2)/2,ht=b[0],bs=b[1],v0=v;let x=0,z=0;
+    for(let k=0;k<n;k++){x+=b[2+k*2];z+=b[3+k*2];fl[k*2]=x;fl[k*2+1]=z}
+    for(const hh of[0,ht])for(let k=0;k<n;k++){V[v*4]=Math.round(fl[k*2]/2);V[v*4+1]=Math.round(fl[k*2+1]/2);V[v*4+2]=Math.round(bs*4);V[v*4+3]=Math.round(hh*4);v++}
+    for(let k=0;k<n;k++){const k2=(k+1)%n;I[ii++]=v0+k;I[ii++]=v0+k2;I[ii++]=v0+n+k2;I[ii++]=v0+k;I[ii++]=v0+n+k2;I[ii++]=v0+n+k}
+    const tr=ec(fl.subarray(0,n*2));for(let k=0;k<tr.length&&ii<I.length;k++)I[ii++]=v0+n+tr[k]}
+  rbVao=gl.createVertexArray();gl.bindVertexArray(rbVao);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,V,gl.STATIC_DRAW);
+  l=gl.getAttribLocation(B.p,'a');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.SHORT,false,0,0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,I.subarray(0,ii),gl.STATIC_DRAW);rbN=ii;
+  // from here on the map fades out at the region's edge, not the city's
+  bnd[0]=m.x0;bnd[1]=m.z0;bnd[2]=m.x0+(nx-1)*m.cell;bnd[3]=m.z0+(nz-1)*m.cell}
 let bVao=null,bMain=0,bCoral=0,bCoralOff=0,bCrown=0,bCrownOff=0,bSutro=0,bSutroOff=0,bLk=0,bLkOff=0,grow0=-1;
 const TAC=toXZ(37.79517,-122.40279),COIT=[3009,-3593.5],FB=[4101,-2834],FBT=[4086,-2824];  // centres from the OSM outlines
 async function buildCity(){
@@ -462,9 +508,9 @@ async function buildCity(){
 const bnd=[X0,Z0,X1,Z1],GO=toXZ(37.7895,-122.3985),clockEl=document.getElementById('clock');
 // ---------- chart beyond the terrain: bay shoreline + SFO/OAK runways (tools/topo/chart.py) ----------
 let chVao=null,chCoast=0,chRw=0;
-fetch('/topo/chart.json').then(r=>r.json()).then(C=>{const v=[];
-  const add=(list,y,al)=>{for(const l of list){let x=0,z=0,px=0,pz=0;for(let k=0;k<l.length;k+=2){x+=l[k]*C.unit;z+=l[k+1]*C.unit;if(k)v.push(px,y,pz,al,x,y,z,al);px=x;pz=z}}return v.length/4};
-  chCoast=add(C.coast,0,.62);chRw=add(C.runways,1,.9)-chCoast;
+regionReady.then(()=>fetch('/topo/chart.json')).then(r=>r.json()).then(C=>{const v=[];
+  const add=(list,y,al)=>{for(const l of list){let x=0,z=0,px=0,pz=0;for(let k=0;k<l.length;k+=2){x+=l[k]*C.unit;z+=l[k+1]*C.unit;if(k)v.push(px,y(px,pz),pz,al,x,y(x,z),z,al);px=x;pz=z}}return v.length/4};
+  chCoast=add(C.coast,()=>0,.62);chRw=add(C.runways,(x,z)=>land(x,z)+1.5,.9)-chCoast;
   chVao=gl.createVertexArray();gl.bindVertexArray(chVao);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);
   const l=gl.getAttribLocation(LN.p,'a');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.FLOAT,false,0,0)}).catch(()=>{});
 // ---------- live aircraft ----------
@@ -516,7 +562,7 @@ function stepFlights(t,dt,put,Nn,eye){
     for(let i=pts.length-1;i>0&&fq+16<=flArr.length;i--){const u=(pts.length-1-i)/FLTR,al=.5*(1-u)*A;
       flArr.set([pts[i][0],pts[i][1],pts[i][2],al,pts[i-1][0],pts[i-1][1],pts[i-1][2],al*.92],fq);fq+=8}
     const inT=o.dx>X0&&o.dx<X1&&o.dz>Z0&&o.dz<Z1;
-    if(!f.gnd&&fq+8<=flArr.length){const g=inT?land(o.dx,o.dz):0;flArr.set([o.dx,o.dy,o.dz,.2*A,o.dx,g,o.dz,0],fq);fq+=8}
+    if(!f.gnd&&fq+8<=flArr.length){const g=land(o.dx,o.dz);flArr.set([o.dx,o.dy,o.dz,.2*A,o.dx,g,o.dz,0],fq);fq+=8}
     // model: real length up close, never smaller than ~15 px (9 on the ground) so it reads at any zoom
     {const ds=Math.hypot(o.dx-eye[0],o.dy*EX-eye[1],o.dz-eye[2]),L=PLEN[f.cat]||36,sc=Math.max(L*1.4,ds*kpx*(f.gnd?9:coarse?17:15));
      const v=Math.hypot(f.vx,f.vz),pi=f.gnd?0:Math.max(-.35,Math.min(.35,Math.atan2(f.vy,Math.max(v,40)))),ke=Math.min(1,dt*3);
@@ -558,15 +604,15 @@ function frame(now){
   if(ms.on&&!drag){const tn=Math.tan(FOV/2),nx=(ms.x-lx)*tn*asp,ny=(ms.y-ly)*tn;
     const dir=[-zA[0]+xA[0]*nx+yA[0]*ny,-zA[1]+xA[1]*nx+yA[1]*ny,-zA[2]+xA[2]*nx+yA[2]*ny];l=Math.hypot(...dir);for(let i=0;i<3;i++)dir[i]/=l;
     let s=10,prev=0,found=false,tmax=camS.d*3+20000;
-    for(let it=0;it<900&&s<tmax;it++){const px=eye[0]+dir[0]*s,py=eye[1]+dir[1]*s,pz=eye[2]+dir[2]*s;
-      if(px>X0&&px<X1&&pz>Z0&&pz<Z1&&py<surf(px,pz)*EX){let a=prev,b=s;for(let q=0;q<8;q++){const m=(a+b)/2;const mx=eye[0]+dir[0]*m,my=eye[1]+dir[1]*m,mz=eye[2]+dir[2]*m;if(my<surf(mx,mz)*EX)b=m;else a=m}
+    for(let it=0;it<1800&&s<tmax;it++){const px=eye[0]+dir[0]*s,py=eye[1]+dir[1]*s,pz=eye[2]+dir[2]*s;
+      if(px>bnd[0]&&px<bnd[2]&&pz>bnd[1]&&pz<bnd[3]&&py<surf(px,pz)*EX){let a=prev,b=s;for(let q=0;q<8;q++){const m=(a+b)/2;const mx=eye[0]+dir[0]*m,my=eye[1]+dir[1]*m,mz=eye[2]+dir[2]*m;if(my<surf(mx,mz)*EX)b=m;else a=m}
         hit=[eye[0]+dir[0]*b,eye[2]+dir[2]*b];found=true;break}
-      prev=s;s+=Math.max(6,s*.004)}
+      prev=s;s+=Math.max(6,s*.006)}
     pres+=((found?1:0)-pres)*.12;
     const hp=coarse?null:planeAt(ms.sx,ms.sy);
     if(hp){const f=hp.fix,rt=route(f.cs);rl.innerHTML=`<b>${esc(f.cs)}</b>${f.type?` · ${esc(f.type)}`:''}<br>${rt?`<b>${esc(rt.codes)}</b><br><small>${esc(rt.cities)}</small><br>`:''}${f.desc?esc(f.desc)+'<br>':''}${f.op?esc(f.op)+'<br>':''}${f.gnd?'on the ground':f.ft.toLocaleString('en-US')+' ft'} · ${f.kt} kt${f.reg&&f.reg!==f.cs?' · '+esc(f.reg):''}`;
       ring.style.opacity=1;ring.style.transform=`translate(${hp.sx}px,${hp.sy}px)`}
-    else if(found&&!coarse){const[la,lo]=toLL(...hit),g=elev(...hit),r=surf(...hit)-Math.max(0,g);
+    else if(found&&!coarse){const[la,lo]=toLL(...hit),g=elevA(...hit),r=surf(...hit)-Math.max(0,g);
       rl.innerHTML=`${la.toFixed(4)}° N · ${(-lo).toFixed(4)}° W<br>${g<0?'depth '+Math.round(-g)+' m':'elev '+Math.round(g)+' m'}${r>2?' · roof +'+Math.round(r)+' m':''}`;
       ring.style.opacity=1;ring.style.transform=`translate(${ms.sx}px,${ms.sy}px)`}else ring.style.opacity=0;
   }else{pres+=(0-pres)*.08;ring.style.opacity=0}
@@ -577,8 +623,12 @@ function frame(now){
     gl.uniform4f(U.hit,hit[0],hit[1],camS.d*.035,pres);gl.uniform4f(U.clk,clk[0],clk[1],reduce||ct>4?-1:ct,clk[3]);
     gl.uniform4f(U.foc,fo?fo.xz[0]:0,fo?fo.xz[1]:0,fo?fo.r:1,fo?fo.w:0);gl.uniform1f(U.EX,EX);gl.uniform1f(U.tod,tod);gl.uniform1f(U.tim,reduce?0:t)};
   gl.useProgram(T.p);setC(T.U);gl.uniform2i(T.U.N,NX,NZ);gl.uniform2f(T.U.O,X0,Z0);gl.uniform1f(T.U.C,CELL);
-  gl.bindVertexArray(tVao);gl.drawElements(gl.TRIANGLES,tI.length,gl.UNSIGNED_INT,0);
-  if(bVao){gl.useProgram(B.p);setC(B.U);gl.uniform1f(B.U.grow,reduce?9:t-grow0);gl.uniform2f(B.U.go,...GO);gl.bindVertexArray(bVao);
+  gl.uniform4f(T.U.hole,0,0,0,0);gl.bindVertexArray(tVao);gl.drawElements(gl.TRIANGLES,tI.length,gl.UNSIGNED_INT,0);
+  if(rVao){gl.uniform4f(T.U.hole,X0,Z0,X1,Z1);gl.uniform2i(T.U.N,RG.nx,RG.nz);gl.uniform2f(T.U.O,RG.x0,RG.z0);gl.uniform1f(T.U.C,RG.cell);
+    gl.bindVertexArray(rVao);gl.drawElements(gl.TRIANGLES,rN,gl.UNSIGNED_INT,0)}
+  if(rbVao){gl.useProgram(B.p);setC(B.U);gl.uniform1f(B.U.xs,2);gl.uniform1f(B.U.grow,9);gl.uniform2f(B.U.go,...GO);gl.uniform1f(B.U.coral,0);
+    gl.bindVertexArray(rbVao);gl.drawElements(gl.TRIANGLES,rbN,gl.UNSIGNED_INT,0)}
+  if(bVao){gl.useProgram(B.p);setC(B.U);gl.uniform1f(B.U.xs,.5);gl.uniform1f(B.U.grow,reduce?9:t-grow0);gl.uniform2f(B.U.go,...GO);gl.bindVertexArray(bVao);
     gl.uniform1f(B.U.coral,0);gl.drawElements(gl.TRIANGLES,bMain,gl.UNSIGNED_INT,0);
     gl.uniform1f(B.U.coral,1);gl.drawElements(gl.TRIANGLES,bCoral,gl.UNSIGNED_INT,bCoralOff*4);
     gl.uniform1f(B.U.coral,2);gl.drawElements(gl.TRIANGLES,bCrown,gl.UNSIGNED_INT,bCrownOff*4);
@@ -588,6 +638,7 @@ function frame(now){
   gl.useProgram(LN.p);setC(LN.U);gl.bindVertexArray(lVao);gl.uniform1f(LN.U.lift,0);gl.uniform1f(LN.U.ef,1);
   gl.uniform3f(LN.U.col,.95+.05*Nn,.99-.24*Nn,.98-.54*Nn);gl.uniform1f(LN.U.am,1+.9*Nn);gl.drawArrays(gl.LINES,0,roadCount);
   gl.uniform3f(LN.U.col,1,.42,.29);gl.uniform1f(LN.U.am,1+.3*Nn);gl.drawArrays(gl.LINES,roadCount,bridgeCount);
+  if(rlVao){gl.bindVertexArray(rlVao);gl.uniform3f(LN.U.col,.95+.05*Nn,.99-.24*Nn,.98-.54*Nn);gl.uniform1f(LN.U.am,1+.9*Nn);gl.drawArrays(gl.LINES,0,rlN)}
   // traffic + ferries + aviation lights
   const mv=reduce?0:dt;let q=0;const fx=fwd[0],fz=fwd[2];
   const put=(x,y,z,sz,r,g,b,a)=>{pArr.set([x,y,z,sz,r,g,b,a],q*8);q++};
@@ -605,7 +656,7 @@ function frame(now){
   gl.uniform3f(LN.U.col,.95,.99,.98);gl.uniform1f(LN.U.am,1);gl.drawArrays(gl.LINES,0,wq/4);
   if(chVao){gl.bindVertexArray(chVao);gl.uniform1f(LN.U.ef,-1);
     gl.uniform3f(LN.U.col,.61,.78,.78);gl.uniform1f(LN.U.am,1);gl.drawArrays(gl.LINES,0,chCoast);
-    gl.uniform3f(LN.U.col,.95,.99,.98);gl.drawArrays(gl.LINES,chCoast,chRw)}
+    gl.uniform1f(LN.U.ef,RG?1:-1);gl.uniform3f(LN.U.col,.95,.99,.98);gl.drawArrays(gl.LINES,chCoast,chRw)}
   gl.uniform1f(LN.U.ef,0);
   if(flq){gl.bindVertexArray(flVao);gl.bindBuffer(gl.ARRAY_BUFFER,flBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,flArr,0,flq);
     gl.uniform3f(LN.U.col,1,.86,.5);gl.uniform1f(LN.U.am,1+.4*Nn);gl.drawArrays(gl.LINES,0,flq/4)}
@@ -662,5 +713,6 @@ function frame(now){
 requestAnimationFrame(frame);
 loadEl.textContent='raising 165,000 buildings…';
 await buildCity();
+buildRegion().catch(e=>console.error(e)).finally(()=>regionDone());
 loadEl.style.opacity=0;setTimeout(()=>loadEl.remove(),700);
 }
