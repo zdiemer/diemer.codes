@@ -223,7 +223,6 @@ section{min-height:100svh;display:flex;align-items:center;padding-block:100px}
 .xbtn[hidden]{display:none}.xbtn:hover,.xbtn[aria-pressed="true"]{border-color:var(--acc)}.xbtn svg{width:15px;height:15px;flex:none}
 body.explore{overflow:hidden}
 body.explore main,body.explore .scrim,body.explore nav.top,body.explore .foot{visibility:hidden}
-body:has(.hud) .foot{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}   /* clear the fixed HUD (beats the footer's scoped padding) */
 body.explore canvas#gl{touch-action:none;cursor:grab}body.explore canvas#gl.drag{cursor:grabbing}
 .xhint{display:none;position:fixed;z-index:6;left:50%;top:calc(env(safe-area-inset-top,0px) + 18px);transform:translateX(-50%);max-width:calc(100vw - 32px);font:500 12px/1.4 var(--mono);color:var(--ink);background:rgba(var(--sc),.85);padding:8px 13px;border-radius:99px;text-align:center;pointer-events:none}
 body.explore .xhint{display:block;animation:xh 8s forwards}@keyframes xh{0%,80%{opacity:1}100%{opacity:0}}

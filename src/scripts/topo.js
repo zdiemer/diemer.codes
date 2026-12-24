@@ -643,6 +643,10 @@ regionReady.then(()=>fetch('/topo/chart.json')).then(r=>r.json()).then(C=>{const
 // ---------- live aircraft ----------
 // /flights.json is nginx's 5-second cache of adsb.fi's open ADS-B feed around the city (see nginx.conf), so every visitor
 // shares one upstream request. Between polls each plane is dead-reckoned from its ground speed, track and climb rate.
+// the HUD is fixed to the bottom of the window: when the footer scrolls in, lift it so it sits above the credits
+{const hud=document.querySelector('.hud'),ft=document.querySelector('.foot');
+ if(hud&&ft){const lift=()=>{const o=Math.max(0,innerHeight-ft.getBoundingClientRect().top);hud.style.transform=o?`translateY(${-o}px)`:''};
+  addEventListener('scroll',lift,{passive:true});addEventListener('resize',lift);lift()}}
 const FL=new Map(),KT=.514444,FPM=.00508,FT=.3048,airEl=document.getElementById('air');
 const flArr=new Float32Array(FLMAX*(FLTR+1)*8);const flVao=gl.createVertexArray();gl.bindVertexArray(flVao);const flBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,flBuf);gl.bufferData(gl.ARRAY_BUFFER,flArr.byteLength,gl.DYNAMIC_DRAW);
 loc=gl.getAttribLocation(LN.p,'a');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,4,gl.FLOAT,false,0,0);
