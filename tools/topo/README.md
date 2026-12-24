@@ -9,6 +9,7 @@ and fast. Regenerate it only when the sources change.
 | ~165k buildings | [DataSF building footprints](https://data.sfgov.org/d/ynuv-fyni) with 2010 LiDAR heights |
 | Towers newer than 2010, bridges, roads | © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors via Overpass |
 | Shoreline + SFO/OAK runways past the tile (`chart.json`, `chart.py`) | © OpenStreetMap contributors via Overpass |
+| Flight routes by callsign, Bay Area airports only (`routes.json`, `routes.py`) | [Virtual Radar Server standing data](https://github.com/vradarserver/standing-data) (CC0, crowd-sourced) |
 | Live aircraft (not stored; nginx proxies `/flights.json`) | [adsb.fi](https://adsb.fi) open data, personal non-commercial use |
 
 Grid: 24 m cells, 661 × 648, local metres around 37.77 N, 122.44 W (x east, z south). Buildings are packed as

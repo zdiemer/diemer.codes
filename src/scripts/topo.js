@@ -429,6 +429,10 @@ async function pollFlights(){
     if(o)Object.assign(o,{fix:f});else FL.set(a.hex,{fix:f,dx:x,dy:y,dz:z,a:0,tr:[],lastTr:0,el:null,sx:-1e4,sy:-1e4,vis:0})}
   for(const[k,o]of FL)if(!seen.has(k))o.gone=(o.gone||0)+1;else o.gone=0;
   if(airEl)airEl.textContent=String(aloft)}
+// scheduled routes by callsign (tools/topo/routes.py): only flights that touch SFO, OAK or SJC are listed
+let RT=null;fetch('/topo/routes.json').then(r=>r.json()).then(d=>{RT=d}).catch(()=>{});
+function route(cs){const r=RT?.r[cs];if(!r)return null;const st=r.split('-').map(c=>RT.a[c]||[c,c]);
+  return{codes:st.map(a=>a[0]).join(' → '),cities:st.map(a=>a[1]).join(' → '),short:st.map(a=>a[0]).join('→')}}
 pollFlights();setInterval(pollFlights,6000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollFlights()});
 function stepFlights(t,dt,put,Nn){
   let fq=0,n=0;const k=reduce?1:1-Math.exp(-dt*2.2);
@@ -485,7 +489,7 @@ function frame(now){
       prev=s;s+=Math.max(6,s*.004)}
     pres+=((found?1:0)-pres)*.12;
     const hp=coarse?null:planeAt(ms.sx,ms.sy);
-    if(hp){const f=hp.fix;rl.innerHTML=`<b>${esc(f.cs)}</b>${f.type?` · ${esc(f.type)}`:''}<br>${f.desc?esc(f.desc)+'<br>':''}${f.op?esc(f.op)+'<br>':''}${f.gnd?'on the ground':f.ft.toLocaleString('en-US')+' ft'} · ${f.kt} kt${f.reg&&f.reg!==f.cs?' · '+esc(f.reg):''}`;
+    if(hp){const f=hp.fix,rt=route(f.cs);rl.innerHTML=`<b>${esc(f.cs)}</b>${f.type?` · ${esc(f.type)}`:''}<br>${rt?`<b>${esc(rt.codes)}</b><br><small>${esc(rt.cities)}</small><br>`:''}${f.desc?esc(f.desc)+'<br>':''}${f.op?esc(f.op)+'<br>':''}${f.gnd?'on the ground':f.ft.toLocaleString('en-US')+' ft'} · ${f.kt} kt${f.reg&&f.reg!==f.cs?' · '+esc(f.reg):''}`;
       ring.style.opacity=1;ring.style.transform=`translate(${hp.sx}px,${hp.sy}px)`}
     else if(found&&!coarse){const[la,lo]=toLL(...hit),g=elev(...hit),r=surf(...hit)-Math.max(0,g);
       rl.innerHTML=`${la.toFixed(4)}° N · ${(-lo).toFixed(4)}° W<br>${g<0?'depth '+Math.round(-g)+' m':'elev '+Math.round(g)+' m'}${r>2?' · roof +'+Math.round(r)+' m':''}`;
@@ -558,8 +562,8 @@ function frame(now){
     for(const o of FL.values()){const sh=keep.has(o)&&o.a>.3;
       if(sh&&!o.el){o.el=document.createElement('div');o.el.className='fl';labEl.appendChild(o.el)}
       if(!o.el)continue;
-      if(sh){const tx=`${o.fix.cs}<small>${o.fix.ft>=18000?'FL'+Math.round(o.fix.ft/100):o.fix.ft.toLocaleString('en-US')+' ft'}</small>`;
-        if(tx!==o.lt){o.el.innerHTML=tx.replace(/^[^<]*/,m=>esc(m));o.lt=tx}o.el.style.transform=`translate(${o.sx.toFixed(1)}px,${o.sy.toFixed(1)}px)`}
+      if(sh){const rt=route(o.fix.cs),al=o.fix.ft>=18000?'FL'+Math.round(o.fix.ft/100):o.fix.ft.toLocaleString('en-US')+' ft',tx=o.fix.cs+'|'+al+'|'+(rt?rt.short:'');
+        if(tx!==o.lt){o.el.innerHTML=`${esc(o.fix.cs)}<small>${al}${rt?' · '+esc(rt.short):''}</small>`;o.lt=tx}o.el.style.transform=`translate(${o.sx.toFixed(1)}px,${o.sy.toFixed(1)}px)`}
       if((sh?1:0)!==o.lv){o.el.style.opacity=sh?1:0;o.lv=sh?1:0}}}
   // hud
   const[la,lo]=toLL(camS.tx,camS.tz);hudLL.textContent=`${la.toFixed(4)}° N · ${(-lo).toFixed(4)}° W`;hudAlt.textContent=(eye[1]/1000).toFixed(1)+' km';

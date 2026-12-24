@@ -45,6 +45,7 @@ RUN set -eux; \
     test "$(stat -c %s dist/topo/sfdata.json)" -gt 4000000; \
     grep -qr "flights.json" dist/_astro/; \
     test -s dist/topo/chart.json; \
+    test -s dist/topo/routes.json; \
     test -s dist/rss.xml; \
     test -s dist/sitemap-index.xml; \
     test -s dist/robots.txt; \

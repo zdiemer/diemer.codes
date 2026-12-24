@@ -24,3 +24,6 @@ overpass ferry.json '[out:json][timeout:90];way["route"="ferry"](37.70,-122.53,3
 # beyond the terrain tile: shoreline and airport runways for the chart layer (python chart.py coast.json runways.json chart.json)
 overpass coast.json '[out:json][timeout:150];way["natural"="coastline"](37.52,-122.56,37.90,-122.12);out geom;'
 overpass runways.json '[out:json][timeout:90];(way["aeroway"="runway"](37.59,-122.41,37.64,-122.35);way["aeroway"="runway"](37.69,-122.25,37.74,-122.19););out geom tags;'
+# flight routes by callsign (python routes.py standing-data routes.json)
+git clone -q --depth 1 --filter=blob:none --sparse https://github.com/vradarserver/standing-data.git
+git -C standing-data sparse-checkout set routes/schema-01 airports/schema-01
