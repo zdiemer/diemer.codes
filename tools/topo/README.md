@@ -11,7 +11,8 @@ and fast. Regenerate it only when the sources change.
 | Shoreline + SFO/OAK runways past the tile (`chart.json`, `chart.py`) | © OpenStreetMap contributors via Overpass |
 | Rail + ferry lines, BART platforms/track/patterns (`transit.json`, `transit.py`) | © OpenStreetMap contributors; BART GTFS |
 | Live: BART trains (`/bart.pb`, keyless) and other agencies' vehicles (`/transit.pb`, needs `transit.key511`) | BART GTFS-realtime; 511.org open data |
-| Rest of the Bay Area (`region.json`, `region.py`): 120 m terrain + bathymetry, main roads, buildings ≥ 8 m | Terrarium z11 (`fetch_tiles11.py`); © OpenStreetMap contributors |
+| Every street, motorway to residential, city and region (`streets.gz`, `streets.py`) | © OpenStreetMap contributors |
+| Rest of the Bay Area (`region.json`, `region.py`): 120 m terrain + bathymetry, buildings ≥ 8 m | Terrarium z11 (`fetch_tiles11.py`); © OpenStreetMap contributors |
 | Flight routes by callsign, one file per airline, Americas + Pacific rim (`routes/`, `routes.py`) | [Virtual Radar Server standing data](https://github.com/vradarserver/standing-data) (CC0, crowd-sourced) |
 | Live aircraft (not stored; nginx proxies `/flights.json`) | [adsb.fi](https://adsb.fi) open data, personal non-commercial use |
 

@@ -33,3 +33,9 @@ overpass rbldg.json '[out:json][timeout:240];(way["building"]["height"](37.22,-1
 # rail and ferry lines (python transit.py rtransit.json bart/ transit.json); `out geom` without `tags`, or members are dropped
 overpass rtransit.json '[out:json][timeout:240];relation["type"="route"]["route"~"^(subway|light_rail|train|tram|ferry|monorail)$"](37.22,-122.80,38.14,-121.72);out geom;'
 mkdir -p bart && curl -sL -m 120 -o bart.zip https://www.bart.gov/dev/schedules/google_transit.zip && unzip -qo bart.zip -d bart
+# every street in the region, in 4x4 tiles (python streets.py rstreets streets.gz)
+mkdir -p rstreets
+for i in 0 1 2 3; do for j in 0 1 2 3; do
+  s=$(python3 -c "print(f'{37.22+0.23*$i:.4f},{-122.80+0.27*$j:.4f},{37.22+0.23*($i+1):.4f},{-122.80+0.27*($j+1):.4f}')")
+  overpass rstreets/$i$j.json "[out:json][timeout:300];way[\"highway\"~\"^(motorway|trunk|primary|secondary|tertiary|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link|residential|unclassified|living_street)\$\"]($s);out geom qt;"
+done; done

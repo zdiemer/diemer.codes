@@ -1,10 +1,9 @@
 """Build public/topo/region.json: the Bay Area around the San Francisco tile, for when the map is zoomed out.
 
   - terrain + bay bathymetry on a 120 m grid from AWS Terrarium z11 tiles (fetch_tiles11.py)
-  - motorway / trunk / primary roads (OSM, rroads.json), clipped out of the SF tile, which has its own
   - buildings 8 m and taller (OSM height or building:levels, rbldg.json) outside the SF tile
 
-    python region.py tiles11 rroads.json rbldg.json region.json
+    python region.py tiles11 - rbldg.json region.json      (roads moved to streets.py; the second argument is unused)
 Same local frame as sfdata.json (metres, x east, z south of 37.77 N, 122.44 W). Coordinates are ints in 1 m units,
 delta-encoded per line or footprint; the DEM is int16 decimetres split into byte planes, gzip + base64."""
 import base64, glob, gzip, json, math, os, re, sys
@@ -51,15 +50,6 @@ def pack(pts):
         qx, qz = round(x), round(z_); out += [qx - ax, qz - az]; ax, az = qx, qz
     return out
 
-# ---- roads, minus the SF tile
-RANK = {'motorway': 0, 'trunk': 1, 'primary': 2}
-roads = []
-for e in json.load(open(roads_f))['elements']:
-    g = LineString([xy(p['lon'], p['lat']) for p in e['geometry']]).simplify(8)
-    g = g.difference(INNER)
-    for part in getattr(g, 'geoms', [g]):
-        if not part.is_empty and part.length > 30: roads.append([RANK[e['tags']['highway']]] + pack(part.coords))
-
 # ---- buildings >= 8 m outside the SF tile
 def height(t):
     h = t.get('height')
@@ -84,6 +74,6 @@ for e in json.load(open(bldg_f))['elements']:
     base = max(0.0, min(hat(x, z_) for x, z_ in ring))
     bld.append([round(h * 2) / 2, round(base * 2) / 2] + pack(ring))
 
-out = {'meta': {'x0': X0, 'z0': Z0, 'cell': CELL, 'nx': NX, 'nz': NZ}, 'dem': dem, 'roads': roads, 'bld': bld}
+out = {'meta': {'x0': X0, 'z0': Z0, 'cell': CELL, 'nx': NX, 'nz': NZ}, 'dem': dem, 'bld': bld}
 json.dump(out, open(dst, 'w'), separators=(',', ':'))
-print(f'grid {NX}x{NZ}, h {H.min():.0f}..{H.max():.0f} m; {len(roads)} road lines; {len(bld)} buildings; {os.path.getsize(dst)/1e6:.2f} MB')
+print(f'grid {NX}x{NZ}, h {H.min():.0f}..{H.max():.0f} m; {len(bld)} buildings; {os.path.getsize(dst)/1e6:.2f} MB')

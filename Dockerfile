@@ -47,6 +47,7 @@ RUN set -eux; \
     test -s dist/topo/chart.json; \
     test "$(stat -c %s dist/topo/region.json)" -gt 1000000; \
     test "$(stat -c %s dist/topo/transit.json)" -gt 50000; \
+    test "$(stat -c %s dist/topo/streets.gz)" -gt 1000000; \
     test -s dist/topo/routes/index.json; \
     test -s dist/topo/routes/UAL.json; \
     test -s dist/rss.xml; \

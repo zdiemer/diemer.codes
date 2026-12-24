@@ -116,10 +116,10 @@ const LN=prog(`#version 300 es
 in vec4 a;uniform mat4 PV;uniform vec3 cam;uniform float EX,lift;out vec3 wp;out float al;
 void main(){wp=vec3(a.x,a.y*EX+lift,a.z);al=a.w;gl_Position=PV*vec4(wp+(cam-wp)*.003,1.);}`,
 `#version 300 es
-precision highp float;in vec3 wp;in float al;out vec4 o;uniform vec3 col;uniform float am,ef;${COMMON}
-void main(){vec3 c=mix(col,ACC,clamp(spot(wp.xz)*.9,0.,1.));float f=smoothstep(fogR.x,fogR.y,distance(wp,cam)),e=edgeA(wp.xz);
-  o=vec4(c,min(1.,al*am)*(1.-f*.85)*(ef>.5?e:ef<-.5?1.-e:1.));}`,
-['PV','cam','bg','fogR','bnd','hit','clk','foc','tod','tim','EX','lift','col','am','ef']);
+precision highp float;in vec3 wp;in float al;out vec4 o;uniform vec3 col;uniform float am,ef,fd;${COMMON}
+void main(){vec3 c=mix(col,ACC,clamp(spot(wp.xz)*.9,0.,1.));float dc=distance(wp,cam),f=smoothstep(fogR.x,fogR.y,dc),e=edgeA(wp.xz);
+  o=vec4(c,min(1.,al*am)*(1.-f*.85)*(ef>.5?e:ef<-.5?1.-e:1.)*(fd>0.?1.-smoothstep(fd*.45,fd,dc):1.));}`,
+['PV','cam','bg','fogR','bnd','hit','clk','foc','tod','tim','EX','lift','col','am','ef','fd']);
 // points: cars, ferries, aviation lights. a = x, y(m), z, size px; c = rgba
 const PT=prog(`#version 300 es
 in vec4 a;in vec4 c;uniform mat4 PV;uniform vec3 cam;uniform float EX,ps;out vec4 col;out vec3 wp;
@@ -405,7 +405,7 @@ async function buildRegion(){const d=await RGP;if(!d)return;const m=d.meta,q=i16
   RG={x0:m.x0,z0:m.z0,cell:m.cell,nx,nz,D};
   // roads, draped on the terrain every ~100 m
   const AL=[.42,.34,.2],lv=[];
-  for(const rd of d.roads){const al=AL[rd[0]];let x=0,z=0,px=0,pz=0;for(let k=1;k<rd.length;k+=2){x+=rd[k];z+=rd[k+1];
+  for(const rd of d.roads||[]){const al=AL[rd[0]];let x=0,z=0,px=0,pz=0;for(let k=1;k<rd.length;k+=2){x+=rd[k];z+=rd[k+1];
     if(k>1){const s=Math.max(1,Math.ceil(Math.hypot(x-px,z-pz)/100));for(let u=0;u<s;u++){const ax=px+(x-px)*u/s,az=pz+(z-pz)*u/s,bx=px+(x-px)*(u+1)/s,bz=pz+(z-pz)*(u+1)/s;
       lv.push(ax,land(ax,az)+3,az,al,bx,land(bx,bz)+3,bz,al)}}px=x;pz=z}}
   rlVao=gl.createVertexArray();gl.bindVertexArray(rlVao);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(lv),gl.STATIC_DRAW);
@@ -424,6 +424,24 @@ async function buildRegion(){const d=await RGP;if(!d)return;const m=d.meta,q=i16
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,I.subarray(0,ii),gl.STATIC_DRAW);rbN=ii;
   // from here on the map fades out at the region's edge, not the city's
   bnd[0]=m.x0;bnd[1]=m.z0;bnd[2]=m.x0+(nx-1)*m.cell;bnd[3]=m.z0+(nz-1)*m.cell}
+// ---------- streets: every road in the region, motorway to residential (tools/topo/streets.py) ----------
+// line strips with primitive restart, one vertex per point (long segments split so they follow the terrain); a = x, y, z, alpha
+let stVao=null,stR=[];
+async function buildStreets(){let u;try{const r=await fetch('/topo/streets.gz');if(!r.ok)return;
+    u=new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}catch(e){return}
+  const n=new DataView(u.buffer).getUint32(0,true),rk=u.subarray(4,4+n),o2=4+n+(n%2),cnt=new Uint16Array(u.buffer,o2,n),cd=new Int16Array(u.buffer,o2+n*2);
+  const LV=[.5,.4,.3,.2],nr=coarse?3:4,P=[[],[],[],[]],I=[[],[],[],[]],nv=[0,0,0,0];let c=0;
+  for(let w=0;w<n;w++){const r=rk[w],m=cnt[w];if(r>=nr){c+=m*2;continue}const p=P[r],ix=I[r],al=LV[r];let x=0,z=0,px=0,pz=0;
+    for(let k=0;k<m;k++){x+=cd[c++]*2;z+=cd[c++]*2;
+      if(k){const L=Math.hypot(x-px,z-pz),step=inTile(x,z)?30:90,sub=Math.ceil(L/step);for(let q=1;q<sub;q++){const ax=px+(x-px)*q/sub,az=pz+(z-pz)*q/sub;p.push(ax,land(ax,az)+2.5,az,al);ix.push(nv[r]++)}}
+      p.push(x,land(x,z)+2.5,z,al);ix.push(nv[r]++);px=x;pz=z}
+    ix.push(0xFFFFFFFF)}
+  const tot=P.reduce((a,b)=>a+b.length,0),V=new Float32Array(tot),IX=new Uint32Array(I.reduce((a,b)=>a+b.length,0));let vo=0,io=0;stR=[];
+  for(let r=0;r<4;r++){const base=vo/4;V.set(P[r],vo);for(let k=0;k<I[r].length;k++)IX[io+k]=I[r][k]===0xFFFFFFFF?0xFFFFFFFF:I[r][k]+base;
+    stR.push([r,io,I[r].length]);vo+=P[r].length;io+=I[r].length}
+  stVao=gl.createVertexArray();gl.bindVertexArray(stVao);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,V,gl.STATIC_DRAW);
+  const l=gl.getAttribLocation(LN.p,'a');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.FLOAT,false,0,0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,IX,gl.STATIC_DRAW)}
 // ---------- transit: rail + ferry lines (OSM), BART trains from BART's GTFS-realtime, everyone else's GPS from 511 ----------
 // a minimal protobuf reader: field number -> values (varints as numbers, length-delimited as [start, end], fixed as offsets)
 function pb(u,s=0,e=u.length){const f={};let i=s;const vi=()=>{let x=0,m=1,b;do{b=u[i++];x+=(b&127)*m;m*=128}while(b&128&&i<e);return x};
@@ -492,7 +510,7 @@ async function pollTransit(){let u;try{const r=await fetch('/transit.pb');if(r.s
     if(!v){v={k:key,a:0,x,z,h:0};TV.set(key,v)}
     const vlr=pre==='SC'&&/ Line$/.test(route),kind=ag?ag[2]:'b',rail=kind==='r'||vlr||pre==='SF'&&MUNIRAIL.test(route),bg=pbF(u,P,3);
     Object.assign(v,{ag:pre,fx:x,fz:z,t0:now,br:bg?bg:null,sp:pbF(u,P,5)||0,seen:now,gone:0,route,vid:vid.replace(/^[A-Z0-9]{2}:/,''),
-      c:hex(ag?ag[1]:'#b9c6c6'),L:kind==='f'?40:pre==='CT'?200:rail?(/^(PM|PH|C)$/.test(route)?9:vlr?55:46):12,W:kind==='f'?11:rail?2.8:2.6,
+      c:(c=>kind==='b'&&!rail?c.map(x=>x*.72+.2):c)(hex(ag?ag[1]:'#b9c6c6')),L:kind==='f'?40:pre==='CT'?200:rail?(/^(PM|PH|C)$/.test(route)?9:vlr?55:46):12,W:kind==='f'?11:rail?2.8:2.6,
       name:`${ag?ag[0]:pre||'Transit'}${route&&route!==(ag&&ag[0])?' · '+route:''}`,ferry:kind==='f'})}
   for(const[k,v]of TV)if(k[0]==='V'&&!seen.has(k))v.gone=1;countTransit()}
 function countTransit(){if(trnEl){let n=0;for(const v of TV.values())if(!v.gone)n++;trnEl.textContent=String(n)}}
@@ -503,16 +521,18 @@ function stepTransit(t,dt,eye,PV,W,Hh){tvN=0;if(!BT)return;const kpx=2*Math.tan(
       h=br!=null?br:v.h;if(now-v.seen>600000)v.gone=1}
     if(isNaN(v.x)||Math.hypot(x-v.x,z-v.z)>3000){v.x=x;v.z=z;v.h=h}else{v.x+=(x-v.x)*k;v.z+=(z-v.z)*k;v.h+=((((h-v.h)*180/Math.PI+540)%360-180)*Math.PI/180)*Math.min(1,dt*3)}
     v.a+=((v.gone?0:1)-v.a)*Math.min(1,dt*1.5);if(v.gone&&v.a<.02){TV.delete(key);continue}
-    const y=v.ferry?0:land(v.x,v.z)+1.5,ds=Math.hypot(v.x-eye[0],y*EX-eye[1],v.z-eye[2]),L=Math.max(v.L,ds*kpx*(coarse?13:10)),Wd=Math.max(v.W,ds*kpx*(coarse?5:4));
+    const y=v.ferry?0:land(v.x,v.z)+1.5,ds=Math.hypot(v.x-eye[0],y*EX-eye[1],v.z-eye[2]),bus=!v.u&&v.L<20&&!v.ferry,
+      mp=bus?[4.5,2]:v.ferry?[6,2.6]:[8,2.6],L=Math.max(v.L,ds*kpx*mp[0]*(coarse?1.25:1)),Wd=Math.max(v.W,ds*kpx*mp[1]),fa=bus?1-sm(6000,15000,ds):1;
     const w=PV[3]*v.x+PV[7]*y*EX+PV[11]*v.z+PV[15];v.vis=0;
     if(w>0){v.sx=((PV[0]*v.x+PV[4]*y*EX+PV[8]*v.z+PV[12])/w*.5+.5)*W;v.sy=(-(PV[1]*v.x+PV[5]*y*EX+PV[9]*v.z+PV[13])/w*.5+.5)*Hh;v.vis=v.sx>0&&v.sx<W&&v.sy>0&&v.sy<Hh&&v.a>.3}
-    if(tvN<TVMAX){tvI.set([v.x,y,v.z,v.h,L,Wd,Wd*.85,v.a,...v.c],tvN*11);tvN++}}}
+    if(bus&&fa<.02){v.vis=0;continue}if(bus)v.vis=v.vis&&fa>.4;
+    if(tvN<TVMAX){tvI.set([v.x,y,v.z,v.h,L,Wd,Wd*(bus?1:.85),v.a*fa,...v.c],tvN*11);tvN++}}}
 function transitAt(sx,sy){let best=null,bd=18;for(const v of TV.values()){if(!v.vis)continue;const d=Math.hypot(v.sx-sx,v.sy-sy);if(d<bd){bd=d;best=v}}return best}
 function transitInfo(v){if(v.u){const now=Date.now()/1000+v.off,nx=v.u.find(q=>q[2]>=now)||v.u[v.u.length-1],m=Math.max(0,Math.round((nx[1]-now)/60)),here=nx[1]<=now;
     return `<b>${esc(v.name)}</b><br>to ${esc(v.dest)}<br>${here?'at '+esc(BT.st[nx[0]][2]):'next '+esc(BT.st[nx[0]][2])+' · '+(m?m+' min':'arriving')}`}
   return `<b>${esc(v.name)}</b>${v.vid?'<br>vehicle '+esc(v.vid):''}${v.sp>.5?'<br>'+Math.round(v.sp*2.237)+' mph':''}`}
 // a box, base at y=0, length along z
-const VHM=new Float32Array((()=>{const T=[],c=[[-.5,0,-.5],[.5,0,-.5],[.5,1,-.5],[-.5,1,-.5],[-.5,0,.5],[.5,0,.5],[.5,1,.5],[-.5,1,.5]];
+const VHM=new Float32Array((()=>{const T=[],c=[[-.5,0,-.5],[.5,0,-.5],[.36,1,-.46],[-.36,1,-.46],[-.5,0,.5],[.5,0,.5],[.36,1,.46],[-.36,1,.46]];
   for(const[a,b,d,e]of[[0,1,2,3],[5,4,7,6],[4,0,3,7],[1,5,6,2],[3,2,6,7],[4,5,1,0]])T.push(...c[a],...c[b],...c[d],...c[a],...c[d],...c[e]);return T})());
 const vhVao=gl.createVertexArray();gl.bindVertexArray(vhVao);
 gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,VHM,gl.STATIC_DRAW);
@@ -744,10 +764,12 @@ function frame(now){
     gl.uniform1f(B.U.coral,4);gl.drawElements(gl.TRIANGLES,bLk,gl.UNSIGNED_INT,bLkOff*4)}
   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
   gl.useProgram(LN.p);setC(LN.U);gl.bindVertexArray(lVao);gl.uniform1f(LN.U.lift,0);gl.uniform1f(LN.U.ef,1);
-  gl.uniform3f(LN.U.col,.95+.05*Nn,.99-.24*Nn,.98-.54*Nn);gl.uniform1f(LN.U.am,1+.9*Nn);gl.drawArrays(gl.LINES,0,roadCount);
+  gl.uniform3f(LN.U.col,.95+.05*Nn,.99-.24*Nn,.98-.54*Nn);gl.uniform1f(LN.U.am,1+.9*Nn);if(!stVao)gl.drawArrays(gl.LINES,0,roadCount);
   gl.uniform3f(LN.U.col,1,.42,.29);gl.uniform1f(LN.U.am,1+.3*Nn);gl.drawArrays(gl.LINES,roadCount,bridgeCount);
-  if(rlVao){gl.bindVertexArray(rlVao);gl.uniform3f(LN.U.col,.95+.05*Nn,.99-.24*Nn,.98-.54*Nn);gl.uniform1f(LN.U.am,1+.9*Nn);gl.drawArrays(gl.LINES,0,rlN)}
-  if(trVao){gl.bindVertexArray(trVao);gl.uniform1f(LN.U.am,1+.5*Nn);for(const[i,s0,n]of trR){gl.uniform3f(LN.U.col,...TS[i].c);gl.drawArrays(gl.LINES,s0,n)}}
+  if(stVao){gl.bindVertexArray(stVao);gl.uniform3f(LN.U.col,.95+.05*Nn,.99-.24*Nn,.98-.54*Nn);for(const[r,i0,n]of stR){if(!n)continue;gl.uniform1f(LN.U.fd,r===3?22000:r===2?60000:0);
+      gl.uniform1f(LN.U.am,(r<2?1+.9*Nn:1+.6*Nn));gl.drawElements(gl.LINE_STRIP,n,gl.UNSIGNED_INT,i0*4)}gl.uniform1f(LN.U.fd,0)}
+  else if(rlVao){gl.bindVertexArray(rlVao);gl.uniform3f(LN.U.col,.95+.05*Nn,.99-.24*Nn,.98-.54*Nn);gl.uniform1f(LN.U.am,1+.9*Nn);gl.drawArrays(gl.LINES,0,rlN)}
+  if(trVao){gl.bindVertexArray(trVao);gl.uniform1f(LN.U.am,1+.5*Nn);for(const[i,s0,n]of trR){gl.uniform3f(LN.U.col,...TS[i].c);gl.uniform1f(LN.U.am,(TS[i].n==='Ferries'?.3:1)*(1+.5*Nn));gl.drawArrays(gl.LINES,s0,n)}}
   // traffic + ferries + aviation lights
   const mv=reduce?0:dt;let q=0;const fx=fwd[0],fz=fwd[2];
   const put=(x,y,z,sz,r,g,b,a)=>{pArr.set([x,y,z,sz,r,g,b,a],q*8);q++};
@@ -825,6 +847,6 @@ requestAnimationFrame(frame);
 loadEl.textContent='raising 165,000 buildings…';
 await buildCity();
 buildRegion().catch(e=>console.error(e)).finally(()=>regionDone());
-regionReady.then(buildTransit).catch(e=>console.error(e));
+regionReady.then(buildStreets).then(buildTransit).catch(e=>console.error(e));
 loadEl.style.opacity=0;setTimeout(()=>loadEl.remove(),700);
 }
