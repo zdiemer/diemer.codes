@@ -1281,7 +1281,9 @@ function frame(now){
   const[la,lo]=toLL(camS.tx,camS.tz);hudLL.textContent=`${la.toFixed(4)}° N · ${(-lo).toFixed(4)}° W`;hudAlt.textContent=(eye[1]/1000).toFixed(1)+' km';
   if(live){const s2=SFT.format(new Date());if(clockEl.textContent!==s2)clockEl.textContent=s2}else{const m=Math.round(15.5*60+tod*345);clockEl.textContent=`${m/60|0}:${String(m%60).padStart(2,'0')}`}
   hudHdg.textContent=String(Math.round(((hd*180/Math.PI)%360+360)%360)).padStart(3,'0')+'°';
-  const yy=scrollY+Hh*.5;let o=0;secs.forEach((s,i)=>{if(s.offsetTop<=yy)o=i});if(o!==on){navA.forEach((a,i)=>a.classList.toggle('on',i===o));on=o}
+  const yy=scrollY+Hh*.5;let o=0;secs.forEach((s,i)=>{if(s.offsetTop<=yy)o=i});
+  if(scrollY+Hh>=document.documentElement.scrollHeight-4)o=secs.length-1;   // the short last section never reaches mid-screen
+  if(o!==on){navA.forEach(a=>a.classList.toggle('on',a.hash==='#'+secs[o].id));on=o}   // by target: sections without a nav link light none
   requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
 loadEl.textContent='raising 165,000 buildings…';

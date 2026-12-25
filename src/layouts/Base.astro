@@ -14,7 +14,7 @@ interface Props {
 
 const {
   title = 'diemer.codes',
-  description = 'Software engineer. Recreational sysadmin. Notes from a homelab that takes itself slightly too seriously.',
+  description = 'Software engineer based in San Francisco.',
   ogType = 'website',
   publishedDate,
   tags = [],
@@ -25,9 +25,6 @@ const {
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const ogImage = new URL('/og.png', Astro.site);
 const nav = [
-  ['Home', '/#top'],
-  ['Lab', '/#lab'],
-  ['Projects', '/#projects'],
   ['Writing', '/#writing'],
   ['Contact', '/#contact'],
 ];
@@ -164,7 +161,4 @@ const nav = [
     padding-block: 24px calc(24px + env(safe-area-inset-bottom, 0px));
   }
   .foot a { color: var(--dim); }
-  @media (max-width: 760px) {
-    li:nth-child(n + 4) { display: none; }
-  }
 </style>

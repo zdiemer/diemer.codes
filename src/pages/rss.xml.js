@@ -7,7 +7,7 @@ export async function GET(context) {
   );
   return rss({
     title: 'diemer.codes',
-    description: 'Software engineer. Recreational sysadmin.',
+    description: 'Software engineer based in San Francisco.',
     site: context.site,
     items: posts.map((post) => ({
       title: post.data.title,
