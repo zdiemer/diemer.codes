@@ -315,12 +315,16 @@ function densify(P,step){const o=[P[0]];for(let i=1;i<P.length;i++){const a=P[i-
 function line(A,B,n){const o=[];for(let i=0;i<=n;i++)o.push(add(A,mul(sub(B,A),i/n)));return o}
 { // Golden Gate: cables hang between the OSM tower legs
   const S=GG_S.map(p=>toXZ(...p)),N=GG_N.map(p=>toXZ(...p));const ax=nrm(sub(mid(...N),mid(...S)));
-  const s0=toXZ(37.8081,-122.4765),n0=toXZ(37.8295,-122.4797),n1=toXZ(37.8323,-122.4807);
   const sC=mid(...S),nC=mid(...N),spanL=Math.hypot(...sub(nC,sC));
   const dY=(x,z)=>{const u=((x-sC[0])*ax[0]+(z-sC[1])*ax[1])/spanL;const b=u>0&&u<1?Math.sin(Math.PI*u)*5:0;return Math.max(land(x,z)+1,63+b)};
   for(let s=0;s<2;s++){const a=S[s],b=N[s],aA=sub(a,mul(ax,343)),bA=add(b,mul(ax,343));
     span(aA,a,dY(...aA)+1,224,10,24,dY,1);span(a,b,224,224,154,90,dY,1);span(b,bA,224,dY(...bA)+1,10,24,dY,1)}
-  deck([...line(s0,n0,60),n1],dY,27,7);mkLane([...line(s0,n0,60),n1],(x,z)=>dY(x,z)+1.5,3)}
+  // the deck follows OSM's carriageways: dead straight along the tower axis, curving off it at the toll plaza and toward
+  // Waldo (offsets from the south tower: metres along the axis, across it)
+  const pp=[-ax[1],ax[0]],at=(a,c)=>add(add(sC,mul(ax,a)),mul(pp,c));
+  const P=[[-670,60],[-630,37],[-590,20],[-550,8],[-510,3],[-463,0]].map(q=>at(...q));for(let a=-430;a<1880;a+=30)P.push(at(a,0));
+  for(const q of[[1893,-.5],[1922,-4],[1951,-11],[1974,-19],[1994,-28],[2019,-42],[2043,-58]])P.push(at(...q));
+  deck(P,dY,27,7);mkLane(P,(x,z)=>dY(x,z)+1.5,3)}
 const bvGG=bridgeV.length/4;
 { // Bay Bridge west span: two suspension bridges sharing a centre anchorage
   const Tt=BAYT.map(p=>toXZ(...p)),ax=nrm(sub(Tt[3],Tt[0])),pp=[-ax[1],ax[0]];
@@ -678,10 +682,16 @@ async function buildStreets(){let u;try{const r=await fetch('/topo/streets.gz');
     u=new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}catch(e){return}
   const n=new DataView(u.buffer).getUint32(0,true),rk=u.subarray(4,4+n),o2=4+n+(n%2),cnt=new Uint16Array(u.buffer,o2,n),cd=new Int16Array(u.buffer,o2+n*2);
   const LV=[.5,.4,.3,.2],nr=coarse?3:4,P=[[],[],[],[]],I=[[],[],[],[]],nv=[0,0,0,0];let c=0;
+  // the modelled bridge decks (fixed-height lanes), hashed on a 200 m grid: street lines over water along them are hidden,
+  // or they would lie on the water under each bridge
+  const BH=new Map();for(const Ln of LANES){if(!Ln.y)continue;for(let i=0;i+1<Ln.c.length;i++){const ax=Ln.p[i*3],az=Ln.p[i*3+1],bx=Ln.p[i*3+3],bz=Ln.p[i*3+4];
+    for(let gx=Math.floor((Math.min(ax,bx)-40)/200);gx<=Math.floor((Math.max(ax,bx)+40)/200);gx++)for(let gz=Math.floor((Math.min(az,bz)-40)/200);gz<=Math.floor((Math.max(az,bz)+40)/200);gz++){const k=gx*100003+gz;if(!BH.has(k))BH.set(k,[]);BH.get(k).push(ax,az,bx,bz)}}}
+  const onDeck=(x,z)=>{if(elevA(x,z)>.5)return 0;const sg=BH.get(Math.floor(x/200)*100003+Math.floor(z/200));if(!sg)return 0;
+    for(let i=0;i<sg.length;i+=4){const ax=sg[i],az=sg[i+1],dx=sg[i+2]-ax,dz=sg[i+3]-az,t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz+1e-9)));if(Math.hypot(ax+dx*t-x,az+dz*t-z)<30)return 1}return 0};
   for(let w=0;w<n;w++){const r=rk[w],m=cnt[w];if(r>=nr){c+=m*2;continue}const p=P[r],ix=I[r],al=LV[r];let x=0,z=0,px=0,pz=0;
     for(let k=0;k<m;k++){x+=cd[c++]*2;z+=cd[c++]*2;
-      if(k){const L=Math.hypot(x-px,z-pz),step=inTile(x,z)?30:90,sub=Math.ceil(L/step);for(let q=1;q<sub;q++){const ax=px+(x-px)*q/sub,az=pz+(z-pz)*q/sub;p.push(ax,land(ax,az)+2.5,az,al);ix.push(nv[r]++)}}
-      p.push(x,land(x,z)+2.5,z,al);ix.push(nv[r]++);px=x;pz=z}
+      if(k){const L=Math.hypot(x-px,z-pz),step=inTile(x,z)?30:90,sub=Math.ceil(L/step);for(let q=1;q<sub;q++){const ax=px+(x-px)*q/sub,az=pz+(z-pz)*q/sub;p.push(ax,land(ax,az)+2.5,az,onDeck(ax,az)?0:al);ix.push(nv[r]++)}}
+      p.push(x,land(x,z)+2.5,z,onDeck(x,z)?0:al);ix.push(nv[r]++);px=x;pz=z}
     ix.push(0xFFFFFFFF)}
   {let np=0;for(let w=0;w<n;w++)if(rk[w]<nr)np+=cnt[w];const X=new Float32Array(np),Z=new Float32Array(np),E=new Uint8Array(np);let q=0,c2=0;
     for(let w=0;w<n;w++){const m=cnt[w];if(rk[w]>=nr){c2+=m*2;continue}let x=0,z=0;for(let k=0;k<m;k++){x+=cd[c2++]*2;z+=cd[c2++]*2;X[q]=x;Z[q]=z;E[q]=k===m-1?1:0;q++}}
