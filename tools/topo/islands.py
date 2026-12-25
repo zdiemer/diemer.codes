@@ -8,7 +8,11 @@ The east span's two decks (eastbound, westbound) are the I-80 centrelines on the
   overpass alcatraz.json  '[out:json];(way["building"](37.8235,-122.4280,37.8300,-122.4190);way["man_made"](...);node["man_made"](...););out geom tags;'
   overpass baybridge.json '[out:json];(way["bridge"]["highway"](37.780,-122.395,37.830,-122.290););out geom tags;'
   overpass ti.json        '[out:json];way["building"](37.8040,-122.3800,37.8325,-122.3560);out geom tags;'
-  python3 islands.py alcatraz.json baybridge.json ti.json ../../public/topo/sfdata.json > ../../public/topo/islands.json
+  overpass far.json       '[out:json];(way["bridge"]["highway"~"motorway"](37.915,-122.51,37.95,-122.39);way["bridge"]["highway"~"motorway"](37.57,-122.28,37.63,-122.10););out geom tags;'
+  python3 islands.py alcatraz.json baybridge.json ti.json ../../public/topo/sfdata.json far.json > ../../public/topo/islands.json
+
+far.json gives the Richmond-San Rafael (I-580, double deck: one centreline, Marin -> Richmond) and San Mateo-Hayward
+(SR-92: the two carriageways, San Mateo -> Hayward) bridge lines; topo.js builds their structure along them.
 
 Treasure Island and Yerba Buena are in DataSF, but its footprints predate the new towers there (Isle House, Star View
 Court, Hawkins, The Bristol...): any OSM building whose centre falls in no DataSF footprint is added.
@@ -83,8 +87,8 @@ def inside(pt, ring):
     return c
 
 
-def main(alc, bb, ti, sfdata):
-    out = {'alc': [], 'bbe': [], 'ti': []}
+def main(alc, bb, ti, sfdata, far):
+    out = {'alc': [], 'bbe': [], 'ti': [], 'rsr': [], 'smb': []}
     for e in json.load(open(alc))['elements']:
         t, g = e.get('tags', {}), e.get('geometry') or []
         if e['type'] != 'way' or len(g) < 4:
@@ -139,8 +143,19 @@ def main(alc, bb, ti, sfdata):
             continue                                  # DataSF already has it, at about the right height
         # new construction DataSF predates: replace whatever stood there ('x' = DataSF building indices to drop)
         out['ti'].append({'n': t.get('name', ''), 'h': h, 'x': [b for b, _ in hit], 'v': [c for p in pts for c in p]})
+    els = {e['id']: e for e in json.load(open(far))['elements']}
+    def line(wid, rev=False, step=40):
+        pts = [xz(p) for p in els[wid]['geometry']]
+        pts = pts[::-1] if rev else pts
+        keep = [pts[0]]
+        for p in pts[1:-1]:
+            if math.hypot(p[0] - keep[-1][0], p[1] - keep[-1][1]) >= step:
+                keep.append(p)
+        return [c for p in keep + [pts[-1]] for c in p]
+    out['rsr'] = [line(24315544)]                        # lower (eastbound) deck, Point San Quentin -> Castro Point
+    out['smb'] = [line(42248740), line(156047241, True)]  # both carriageways, Foster City -> Hayward
     json.dump(out, sys.stdout, separators=(',', ':'))
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:5])
+    main(*sys.argv[1:6])

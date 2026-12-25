@@ -2,8 +2,8 @@ apiVersion: v2
 name: diemer-codes
 description: diemer.codes — Astro personal site (topo edition), static build served by nginx
 type: application
-version: 3.12.0
+version: 3.13.0
 # appVersion tracks the image tag in values.yaml (image.tag).
-appVersion: "3.12.0"
+appVersion: "3.13.0"
 maintainers:
   - name: zachd
