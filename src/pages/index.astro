@@ -62,20 +62,27 @@ const jsonLd = {
       </div>
     </section>
 
-    <section id="lab" class="gut">
+    <section id="about" class="gut">
       <div class="col">
         <div class="wp">Golden Gate Bridge</div>
         <div class="coord">37.8199° N · 122.4786° W</div>
-        <h2>The lab</h2>
-        <p class="lede">A k3s cluster on thrift-store silicon.</p>
+        <h2>About</h2>
+        <p class="lede">Hello, my name is Zach.</p>
         <p>
-          Small boxes and retired laptops on a wire shelf, running everything on this site: finance
-          dashboards, auction watchers, and bots that text me when things catch fire.
+          I'm a software engineer who's been living in the Bay Area since 2018. I've worked on
+          <a href="https://www.kaggle.com">Kaggle</a>, where I helped build a welcoming community for data
+          scientists and machine learning practitioners, and at Meta, focusing on developer experience for AI
+          researchers.
         </p>
+        <p>
+          I'm passionate about quality software and clean, seamless developer workflows. Outside of work, I enjoy
+          spending time with my wife and toddler, gaming, and hacking away at my homelab and side projects.
+        </p>
+        <!-- the two counts are refreshed from /counts/ in the script below; these are what shows if that fails -->
         <div class="k">
-          <div><strong>10</strong><span>nodes</span></div>
-          <div><strong>1</strong><span>user</span></div>
-          <div><strong>24/7</strong><span>pager</span></div>
+          <div><strong>2016</strong><span>graduated from Florida State University</span></div>
+          <a href="https://games.diemer.codes"><strong id="n-games">1,756</strong><span>games completed</span></a>
+          <a href="https://github.com/zdiemer?tab=repositories"><strong id="n-repos">38</strong><span>GitHub repos</span></a>
         </div>
       </div>
     </section>
@@ -177,6 +184,16 @@ const jsonLd = {
 <script>
   import { startTopo } from '../scripts/topo.js';
   startTopo();
+  // the live numbers in "About"; on any failure the ones in the page stay
+  const count = (id: string, url: string, key: string) =>
+    fetch(url)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.[key] > 0) document.getElementById(id)!.textContent = d[key].toLocaleString('en-US');
+      })
+      .catch(() => {});
+  count('n-games', '/counts/games.json', 'completed');
+  count('n-repos', '/counts/repos.json', 'public_repos');
 </script>
 
 <!-- global: the labels are created by the script, so scoped styles would never reach them -->
@@ -191,7 +208,8 @@ section{min-height:100svh;display:flex;align-items:center;padding-block:100px}
 .col{max-width:460px}
 .k{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:22px;border-top:1px solid var(--line);padding-top:18px}
 .k strong{display:block;font-size:38px;font-weight:800;line-height:1;margin-bottom:6px}
-.k span{font-size:13px;color:var(--dim)}
+.k span{display:block;font-size:13px;line-height:1.4;color:var(--dim)}
+.k a{color:inherit;text-decoration:none}.k a span{text-decoration:underline;text-underline-offset:3px}.k a:hover strong,.k a:hover span{color:var(--ink)}
 .legend{list-style:none;margin:6px 0 0;padding:0}
 .legend li{display:grid;grid-template-columns:22px minmax(0,8.5em) minmax(0,1fr);gap:10px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px;color:var(--dim)}
 .legend li b{color:var(--ink);font-weight:700}
@@ -227,6 +245,8 @@ section{min-height:100svh;display:flex;align-items:center;padding-block:100px}
   .scrim{background:linear-gradient(0deg,rgba(var(--sc),.95) 0%,rgba(var(--sc),.72) 40%,rgba(var(--sc),0) 64%)}
   section{align-items:flex-end;padding-bottom:12vh}
   #projects{min-height:100svh}
+  #about .col{position:relative;isolation:isolate}   /* the bio is taller than the scrim: carry the shade up behind it */
+  #about .col::before{content:"";position:absolute;z-index:-1;inset:-70px calc(50% - 50vw) -40px;background:linear-gradient(180deg,rgba(var(--sc),0),rgba(var(--sc),.72) 90px,rgba(var(--sc),.72) calc(100% - 90px),rgba(var(--sc),0))}
   .hud{top:calc(env(safe-area-inset-top,0px) + 62px);bottom:auto;left:16px;max-width:calc(100vw - 32px - 172px);font-size:11px;gap:3px 12px;
     background:rgba(var(--sc),.74);padding:7px 10px;border-radius:12px;transition:opacity .3s}   /* phones: under the nav, beside the explore button */
   body:not(.explore):not(.atop) .hud{opacity:0;pointer-events:none}   /* over the hero and the full-screen map; out of the way of the sections */

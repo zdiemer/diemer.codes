@@ -280,7 +280,7 @@ const YBP=[[6489,-4327],[6604,-4461]];   // Yerba Buena Tunnel's portals (OSM)
 const BAYT=[[37.7908052,-122.3859886],[37.7956457,-122.3807966],[37.8008518,-122.3752397],[37.8056881,-122.3700471]],SAS=[37.8153174,-122.3584169];
 const SUTRO=toXZ(37.75524,-122.4529);
 const LM=[
- {n:'Golden Gate Bridge',ll:[37.8199,-122.4786],h:227,cap:'towers 227 m',t:1,hot:'lab'},
+ {n:'Golden Gate Bridge',ll:[37.8199,-122.4786],h:227,cap:'towers 227 m',t:1,hot:'about'},
  {n:'Sutro Tower',ll:[37.75524,-122.4529],h:298,cap:'298 m',t:1,hot:'writing'},
  {n:'Twin Peaks',ll:[37.75241,-122.44759],peak:1,t:1,hot:'writing'},
  {n:'Salesforce Tower',ll:[37.78978,-122.39691],h:326,cap:'326 m',t:1,hot:'projects'},
@@ -292,8 +292,8 @@ const LM=[
  {n:'Yerba Buena Island',ll:[37.8112,-122.36588],peak:1,t:2},
  {n:'Treasure Island',ll:[37.82376,-122.37099],t:2},
  {n:'Mount Davidson',ll:[37.73826,-122.4533],peak:1,t:2},
- {n:'Hawk Hill',ll:[37.82855,-122.49877],peak:1,t:2,hot:'lab'},
- {n:'Fort Point',ll:[37.81051,-122.4771],t:2,hot:'lab'},
+ {n:'Hawk Hill',ll:[37.82855,-122.49877],peak:1,t:2,hot:'about'},
+ {n:'Fort Point',ll:[37.81051,-122.4771],t:2,hot:'about'},
  {n:'Palace of Fine Arts',ll:[37.80292,-122.44839],h:48,t:2},
  {n:'City Hall',ll:[37.77928,-122.41923],h:30,t:2},
  {n:'Oracle Park',ll:[37.77865,-122.38958],h:30,t:2},
@@ -572,7 +572,7 @@ const SHOT=[
 ];
 SHOT.forEach(s=>{s.t=toXZ(...s.ll);if(s.f)s.f.xz=toXZ(...s.f.ll)});
 const SHOTM=SHOT.map(s=>{if(!s.m)return s;const o={...s,...s.m};o.t=toXZ(...o.ll);return o});
-const secs=[...document.querySelectorAll('main section')],navA=[...document.querySelectorAll('nav.top ul a')];
+const secs=[...document.querySelectorAll('main section')],cols=[...document.querySelectorAll('main .col')],navA=[...document.querySelectorAll('nav.top ul a')];
 const ring=document.getElementById('ring'),rl=ring.querySelector('span'),hudLL=document.getElementById('ll'),hudAlt=document.getElementById('alt'),hudHdg=document.getElementById('hdg'),exBtn=document.getElementById('ex');
 let EX=1.5,exT=1.5;exBtn.onclick=()=>{exT=exT>1.2?1:1.5;exBtn.textContent=exT>1.2?'vertical ×1.5':'true scale ×1'};
 let W,Hh,asp,dpr,retro=false;function size(){dpr=retro?200/Math.min(innerWidth,innerHeight):Math.min(devicePixelRatio||1,coarse?1.5:1.75);W=innerWidth;Hh=innerHeight;cv.width=W*dpr|0;cv.height=Hh*dpr|0;gl.viewport(0,0,cv.width,cv.height);asp=W/Hh}
@@ -1621,6 +1621,7 @@ function frame(now){
     const ds=Math.hypot(o.dx-eye[0],o.dy*EX-eye[1],o.dz-eye[2]);PQ.push({o,x:p[0],y:p[1],pr:60-Math.min(25,ds/D*6)+(o.lv?8:0)})}
   PQ.sort((a,b)=>b.pr-a.pr);
   const placed=[],cap=coarse?5:lvl?12:8;let nP=0;
+  if(!free)for(const c of cols){const b=c.getBoundingClientRect();if(b.bottom>0&&b.top<Hh)placed.push([b.left,b.top,b.right,b.bottom])}   // never under the page's own text
   const free_=(r)=>placed.every(q=>r[2]<q[0]||r[0]>q[2]||r[3]<q[1]||r[1]>q[3]);
   for(const c of PQ){let r;
     if(c.L){const L=c.L;r=L.area?[c.x-L.w/2,c.y+6-L.h,c.x+L.w/2,c.y+6]:[c.x-L.w/2,c.y-24-L.h,c.x+L.w/2,c.y-24]}
