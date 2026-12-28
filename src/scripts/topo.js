@@ -276,11 +276,14 @@ for(let j=0;j<NZ;j++)for(let i=0;i<NX;i++){const k=j*NX+i,h=v=>Math.max(0,v);
   tAttr[k*3]=DEM[k];tAttr[k*3+1]=(h(r)-h(l))/(2*STEP*CELL);tAttr[k*3+2]=(h(d)-h(u))/(2*STEP*CELL)}
 const tIdx=[];for(let j=0;j+STEP<NZ;j+=STEP)for(let i=0;i+STEP<NX;i+=STEP){const a=j*NX+i,b=a+STEP,c=a+STEP*NX,d=c+STEP;tIdx.push(a,c,b,b,c,d)}
 const tI=new Uint32Array(tIdx);
+// the same land at a quarter of the detail, for when the whole city is a thumbnail; its last row and column stay where the full mesh ends
+const tFar=(()=>{const ax=n=>{const o=[],e=Math.floor((n-1)/STEP)*STEP;for(let i=0;i<e;i+=STEP*4)o.push(i);o.push(e);return o},I=ax(NX),J=ax(NZ),o=[];
+  for(let j=0;j+1<J.length;j++)for(let i=0;i+1<I.length;i++){const a=J[j]*NX+I[i],b=J[j]*NX+I[i+1],c=J[j+1]*NX+I[i],d=J[j+1]*NX+I[i+1];o.push(a,c,b,b,c,d)}return new Uint32Array(o)})();
 const tVao=gl.createVertexArray();gl.bindVertexArray(tVao);
 gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,tAttr,gl.STATIC_DRAW);
 let loc=gl.getAttribLocation(T.p,'e');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,1,gl.FLOAT,false,12,0);
 loc=gl.getAttribLocation(T.p,'g');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,12,4);
-gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,tI,gl.STATIC_DRAW);
+gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());{const a=new Uint32Array(tI.length+tFar.length);a.set(tI);a.set(tFar,tI.length);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,a,gl.STATIC_DRAW)}
 
 // ---------- landmarks (positions from OpenStreetMap) ----------
 const GG_S=[[37.8140578,-122.477758],[37.8140348,-122.4780687]],GG_N=[[37.825546,-122.4791003],[37.825523,-122.479411]];
@@ -1290,7 +1293,7 @@ gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,V
 {const l=gl.getAttribLocation(VH.p,'p');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.FLOAT,false,0,0)}
 const vhBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vhBuf);gl.bufferData(gl.ARRAY_BUFFER,Math.max(...VC)*64,gl.DYNAMIC_DRAW);
 for(const[nm,of]of[['ia',0],['ib',16],['ic',32],['id',48]]){const l=gl.getAttribLocation(VH.p,nm);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.FLOAT,false,64,of);gl.vertexAttribDivisor(l,1)}
-let bVao=null,bMain=0,bCoral=0,bCoralOff=0,bBW=0,bBE=0,bCrn=0,bCrown=0,bCrownOff=0,bSutro=0,bSutroOff=0,bLk=0,bLkOff=0,grow0=-1;
+let bVao=null,bMain=0,bCoral=0,bCoralOff=0,bBW=0,bBE=0,bCrn=0,bCrown=0,bCrownOff=0,bSutro=0,bSutroOff=0,bLk=0,bLkOff=0,grow0=-1,cT=[],cRest=0;
 const TAC=toXZ(37.79517,-122.40279),COIT=[3009,-3593.5],FB=[4101,-2834],FBT=[4086,-2824];  // centres from the OSM outlines
 async function buildCity(){
   const bc=await unz(R.bc),bv=i16(await unz(R.bv)),bh=i16(await unz(R.bh)),bb=i16(await unz(R.bb));
@@ -1311,16 +1314,20 @@ async function buildCity(){
     const push=target?(...a)=>target.push(...a):(...a)=>{for(const x of a)I[ii++]=x};
     for(let k=0;k<n;k++){const k2=(k+1)%n;push(v0+k,v0+k2,v0+n+k2,v0+k,v0+n+k2,v0+n+k)}
     const tr=n===3?[0,1,2]:ec(top?top.subarray(0,n*2):pts.subarray(0,n*2));for(let k=0;k<tr.length;k++)push(v0+n+tr[k])}
+  // in 1 km tiles, tallest first within each: only the tiles on screen are drawn, and from afar only their taller buildings
+  const off=new Uint32Array(nB),ky=new Float64Array(nB),ord=new Uint32Array(nB);{let q=0;for(let b=0;b<nB;b++){off[b]=q;ord[b]=b;const i=Math.floor((bv[q*2]*.5-X0)/1000),j=Math.floor((bv[q*2+1]*.5-Z0)/1000);ky[b]=(j*1000+i)*2+(bh[b]*.25>=22?0:1);q+=bc[b]}}
+  ord.sort((a,b)=>ky[a]-ky[b]);cT=[];let tk=-1,T=null;
   let p=0,t0=performance.now();
-  for(let b=0;b<nB;b++){const n=bc[b];let x=0,z=0,sx=0,sz=0;
+  for(let o=0;o<nB;o++){const b=ord[o],n=bc[b],k0=Math.floor(ky[b]/2);p=off[b];let x=0,z=0,sx=0,sz=0;
+    if(k0!==tk){tk=k0;T={x:X0+(k0%1000)*1000,z:Z0+Math.floor(k0/1000)*1000,s:ii,big:0,n:0,h:0,g:0};cT.push(T)}
     for(let k=0;k<n;k++){x+=bv[(p+k)*2]*.5;z+=bv[(p+k)*2+1]*.5;flat[k*2]=x;flat[k*2+1]=z;sx+=x;sz+=z}
-    p+=n;if(SKIP.has(b))continue;const h=bh[b]*.25,base=Math.max(0,bb[b]*.25);
+    if(SKIP.has(b))continue;const h=bh[b]*.25,base=Math.max(0,bb[b]*.25);
     if(Math.hypot(sx/n-FB[0],sz/n-FB[1])<40&&h>10)continue; // Ferry Building's LiDAR slab: modelled below
     if(coarse&&h<9){continue}
     let hi=0;for(let k=0;k<n;k++)hi=Math.max(hi,land(flat[k*2],flat[k*2+1]));
-    emit(flat,n,base,0,h,null,null,hi);
-    if((b&1023)===0&&performance.now()-t0>30){await new Promise(r=>setTimeout(r));t0=performance.now()}}
-  bMain=ii;
+    emit(flat,n,base,0,h,null,null,hi);T.n=ii-T.s;if(h>=22)T.big=T.n;T.h=Math.max(T.h,h);T.g=Math.max(T.g,base,hi);
+    if((o&1023)===0&&performance.now()-t0>30){await new Promise(r=>setTimeout(r));t0=performance.now()}}
+  cRest=ii;
   const isCoral=(cx,cz,t)=>{const g=GG_S.concat(GG_N).map(q=>toXZ(...q));if(g.some(q=>Math.hypot(q[0]-cx,q[1]-cz)<60))return 1;
     if(BAYT.concat([SAS]).some(q=>{const r=toXZ(...q);return Math.hypot(r[0]-cx,r[1]-cz)<45}))return -1;  // Bay Bridge towers: modelled below
     {const a=toXZ(...BAYT[1]),b=toXZ(...BAYT[2]);if(Math.hypot((a[0]+b[0])/2-cx,(a[1]+b[1])/2-cz)<40)return -1}  // its centre anchorage too
@@ -1615,22 +1622,25 @@ function frame(now){
     // the small fast waves every other frame, the longer ones less often; from high up, where none can be made out, rarely
     if(!reduce){const f=ocK++;if(camS.d<9000)OCN.update([2,1,2,0][f&3],t);else if(f%10===0)OCN.update(f/10%3,t)}}
   gl.uniform2i(T.U.N,NX,NZ);gl.uniform2f(T.U.O,X0,Z0);gl.uniform1f(T.U.C,CELL);
-  gl.uniform4f(T.U.hole,0,0,0,0);gl.bindVertexArray(tVao);gl.drawElements(gl.TRIANGLES,tI.length,gl.UNSIGNED_INT,0);
+  gl.uniform4f(T.U.hole,0,0,0,0);gl.bindVertexArray(tVao);const tf=camS.d>(coarse?30000:60000);gl.drawElements(gl.TRIANGLES,tf?tFar.length:tI.length,gl.UNSIGNED_INT,tf?tI.length*4:0);
   if(rVao){gl.uniform4f(T.U.hole,X0,Z0,X1,Z1);gl.uniform2i(T.U.N,RG.nx,RG.nz);gl.uniform2f(T.U.O,RG.x0,RG.z0);gl.uniform1f(T.U.C,RG.cell);
     gl.bindVertexArray(rVao);gl.drawElements(gl.TRIANGLES,rN,gl.UNSIGNED_INT,0)}
+  // every corner of a tile's box outside the same edge of the view
+  const offScreen=(x0,z0,w0,h)=>{let o1=0,o2=0,o3=0,o4=0,o5=0;for(let k=0;k<8;k++){const x=x0+(k&1)*w0,y=k&2?h:0,z=z0+(k&4?w0:0),X=PV[0]*x+PV[4]*y+PV[8]*z+PV[12],Y=PV[1]*x+PV[5]*y+PV[9]*z+PV[13],w=PV[3]*x+PV[7]*y+PV[11]*z+PV[15];o1+=X<-w;o2+=X>w;o3+=Y<-w;o4+=Y>w;o5+=w<0}
+    return o1===8||o2===8||o3===8||o4===8||o5===8};
   if(rbVao){gl.useProgram(B.p);setC(B.U);gl.uniform1f(B.U.xs,2);gl.uniform1f(B.U.grow,9);gl.uniform2f(B.U.go,...GO);gl.uniform1f(B.U.coral,0);
     gl.bindVertexArray(rbVao);gl.uniform1f(B.U.xs,.2);
     const far=Math.min(fogR[1],coarse?30000:60000);
     for(const T of rbT){if(!T.n)continue;const cx=T.x+2000,cz=T.z+2000,dx=cx-eye[0],dz=cz-eye[2],ds=Math.max(0,Math.hypot(dx,dz)-2900);if(ds>far)continue;
-      // off screen: every corner of the tile's box outside the same edge of the view
-      let o1=0,o2=0,o3=0,o4=0,o5=0;for(let k=0;k<8;k++){const x=T.x-100+(k&1)*4200,y=(k&2?T.h:0)*EX,z=T.z-100+(k&4?4200:0),X=PV[0]*x+PV[4]*y+PV[8]*z+PV[12],Y=PV[1]*x+PV[5]*y+PV[9]*z+PV[13],w=PV[3]*x+PV[7]*y+PV[11]*z+PV[15];o1+=X<-w;o2+=X>w;o3+=Y<-w;o4+=Y>w;o5+=w<0}
-      if(o1===8||o2===8||o3===8||o4===8||o5===8)continue;
+      if(offScreen(T.x-100,T.z-100,4200,T.h*EX))continue;
       gl.uniform2f(B.U.org,T.x,T.z);gl.drawElements(gl.TRIANGLES,Math.hypot(ds,eye[1])>(coarse?6000:15000)?T.big:T.n,gl.UNSIGNED_INT,T.s*4)}
     gl.uniform2f(B.U.org,0,0);gl.uniform1f(B.U.xs,2);
   }
   if(fbVao){gl.useProgram(B.p);setC(B.U);gl.uniform1f(B.U.xs,2);gl.uniform1f(B.U.grow,9);gl.uniform2f(B.U.go,...GO);gl.bindVertexArray(fbVao);gl.uniform1f(B.U.rig,1);gl.uniform1f(B.U.coral,1);for(const[n,o,c]of fbR){if(!n)continue;gl.uniform4f(B.U.bcol,...c);gl.drawElements(gl.TRIANGLES,n,gl.UNSIGNED_INT,o*4)}gl.uniform1f(B.U.coral,0);gl.uniform1f(B.U.rig,0)}
   if(bVao){gl.useProgram(B.p);setC(B.U);gl.uniform1f(B.U.xs,.5);gl.uniform1f(B.U.grow,reduce?9:t-grow0);gl.uniform2f(B.U.go,...GO);gl.bindVertexArray(bVao);
-    gl.uniform1f(B.U.coral,0);gl.drawElements(gl.TRIANGLES,bMain,gl.UNSIGNED_INT,0);
+    gl.uniform1f(B.U.coral,0);
+    {const near=coarse?16000:22000,far=coarse?26000:60000;for(const T of cT){if(!T.n)continue;const ds=Math.hypot(T.x+500-eye[0],eye[1],T.z+500-eye[2]);if(ds>far||offScreen(T.x-150,T.z-150,1300,T.g*EX+T.h))continue;const n=ds>near?T.big:T.n;if(n)gl.drawElements(gl.TRIANGLES,n,gl.UNSIGNED_INT,T.s*4)}}
+    gl.drawElements(gl.TRIANGLES,bMain-cRest,gl.UNSIGNED_INT,cRest*4);
     gl.uniform1f(B.U.coral,1);for(const[n,o,c,rg=1]of[[bCoral,bCoralOff,BC[0]],[bBW,bCoralOff+bCoral,BC[1]],[bBE-bCrn,bCoralOff+bCoral+bBW,BC[2]],[bCrn,bCoralOff+bCoral+bBW+bBE-bCrn,BC[2],0]]){gl.uniform1f(B.U.rig,rg);gl.uniform4f(B.U.bcol,...c);gl.drawElements(gl.TRIANGLES,n,gl.UNSIGNED_INT,o*4)}
     gl.uniform1f(B.U.rig,0);gl.uniform1f(B.U.coral,2);gl.drawElements(gl.TRIANGLES,bCrown,gl.UNSIGNED_INT,bCrownOff*4);
     gl.uniform1f(B.U.coral,3);gl.drawElements(gl.TRIANGLES,bSutro,gl.UNSIGNED_INT,bSutroOff*4);
