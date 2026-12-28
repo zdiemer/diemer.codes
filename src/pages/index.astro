@@ -2,6 +2,8 @@
 import { getCollection } from 'astro:content';
 import { Image } from 'astro:assets';
 import Base from '../layouts/Base.astro';
+import ProjectRow from '../components/ProjectRow.astro';
+import { ICON } from '../data/symbols';
 
 // the photo in "Say hi": drop one in as src/assets/me.jpg (or .png, .webp) and it appears
 const me = Object.values(
@@ -11,18 +13,10 @@ const me = Object.values(
 const posts = (await getCollection('posts', ({ data }) => !data.draft))
   .sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf())
   .slice(0, 3);
-const projects = await getCollection('projects');
+const projects = await getCollection('projects', ({ data }) => data.group === 'featured');
 
 const fmt = (d: Date) =>
   d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-
-// map symbols: a summit is running on the cluster, a mast shipped and stands, a camp is still being built
-const icon = { running: 'peak', exited: 'tower', start: 'camp', dead: 'camp' } as const;
-const ICON = {
-  peak: '<path d="M1 15 L8 2 L15 15Z" fill="none" stroke="#ff6b4a" stroke-width="2"/>',
-  tower: '<path d="M8 1 V15 M3 15 L8 6 L13 15" fill="none" stroke="#f2fbfa" stroke-width="2"/>',
-  camp: '<rect x="3" y="3" width="10" height="10" fill="none" stroke="#9cc7c6" stroke-width="2"/>',
-};
 
 const jsonLd = {
   '@context': 'https://schema.org',
@@ -93,20 +87,12 @@ const jsonLd = {
         <div class="coord">37.7935° N · 122.3905° W</div>
         <h2>Projects</h2>
         <ul class="legend">
-          {
-            projects.map((p) => (
-              <li>
-                <svg viewBox="0 0 16 16" aria-hidden="true" set:html={ICON[icon[p.data.sub]]} />
-                <b>{p.data.url ? <a href={p.data.url}>{p.data.id}</a> : p.data.id}</b>
-                <span>{p.data.short ?? p.data.description}</span>
-              </li>
-            ))
-          }
+          {projects.map((p) => <ProjectRow p={p} />)}
         </ul>
         <p class="key">
-          <span><svg viewBox="0 0 16 16" aria-hidden="true" set:html={ICON.peak} /> running</span>
-          <span><svg viewBox="0 0 16 16" aria-hidden="true" set:html={ICON.tower} /> shipped</span>
-          <span><svg viewBox="0 0 16 16" aria-hidden="true" set:html={ICON.camp} /> building</span>
+          <span><svg viewBox="0 0 16 16" aria-hidden="true" set:html={ICON.running} /> running</span>
+          <span><svg viewBox="0 0 16 16" aria-hidden="true" set:html={ICON.shipped} /> shipped</span>
+          <span><svg viewBox="0 0 16 16" aria-hidden="true" set:html={ICON.building} /> building</span>
           <a href="/projects">all projects →</a>
         </p>
       </div>
@@ -183,7 +169,9 @@ const jsonLd = {
 
 <script>
   import { startTopo } from '../scripts/topo.js';
+  import { startPeek } from '../scripts/peek.js';
   startTopo();
+  startPeek();
   // the live numbers in "About"; on any failure the ones in the page stay
   const count = (id: string, url: string, key: string) =>
     fetch(url)
@@ -202,18 +190,16 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:cro
 canvas#gl.drag{cursor:grabbing}
 .scrim{position:fixed;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(var(--sc),.9) 0%,rgba(var(--sc),.55) 30%,rgba(var(--sc),0) 52%)}
 main{position:relative;z-index:3;pointer-events:none}
-main a,main button{pointer-events:auto}
+main a,main button,main .pj{pointer-events:auto}
 section{min-height:100svh;display:flex;align-items:center;padding-block:100px}
 #projects{min-height:150svh}
 .col{max-width:460px}
+@media(min-width:761px){.hud{transition:opacity .25s}body.under:not(.explore) .hud{opacity:0;pointer-events:none}}   /* text is passing behind the readouts */
 .k{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:22px;border-top:1px solid var(--line);padding-top:18px}
 .k strong{display:block;font-size:38px;font-weight:800;line-height:1;margin-bottom:6px}
 .k span{display:block;font-size:13px;line-height:1.4;color:var(--dim)}
 .k a{color:inherit;text-decoration:none}.k a span{text-decoration:underline;text-underline-offset:3px}.k a:hover strong,.k a:hover span{color:var(--ink)}
 .legend{list-style:none;margin:6px 0 0;padding:0}
-.legend li{display:grid;grid-template-columns:22px minmax(0,8.5em) minmax(0,1fr);gap:10px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px;color:var(--dim)}
-.legend li b{color:var(--ink);font-weight:700}
-.legend svg{width:16px;height:16px;align-self:center}
 .post{display:block;color:var(--ink);text-decoration:none;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:20px 0;margin-top:16px}
 .post small{color:var(--dim)}.post strong{display:block;font-size:28px;font-weight:800;margin:4px 0}
 .post:hover strong{color:var(--acc)}
@@ -245,8 +231,8 @@ section{min-height:100svh;display:flex;align-items:center;padding-block:100px}
   .scrim{background:linear-gradient(0deg,rgba(var(--sc),.95) 0%,rgba(var(--sc),.72) 40%,rgba(var(--sc),0) 64%)}
   section{align-items:flex-end;padding-bottom:12vh}
   #projects{min-height:100svh}
-  #about .col{position:relative;isolation:isolate}   /* the bio is taller than the scrim: carry the shade up behind it */
-  #about .col::before{content:"";position:absolute;z-index:-1;inset:-70px calc(50% - 50vw) -40px;background:linear-gradient(180deg,rgba(var(--sc),0),rgba(var(--sc),.72) 90px,rgba(var(--sc),.72) calc(100% - 90px),rgba(var(--sc),0))}
+  #about .col,#projects .col{position:relative;isolation:isolate}   /* these are taller than the scrim: carry the shade up behind it */
+  #about .col::before,#projects .col::before{content:"";position:absolute;z-index:-1;inset:-70px calc(50% - 50vw) -40px;background:linear-gradient(180deg,rgba(var(--sc),0),rgba(var(--sc),.72) 90px,rgba(var(--sc),.72) calc(100% - 90px),rgba(var(--sc),0))}
   .hud{top:calc(env(safe-area-inset-top,0px) + 62px);bottom:auto;left:16px;max-width:calc(100vw - 32px - 172px);font-size:11px;gap:3px 12px;
     background:rgba(var(--sc),.74);padding:7px 10px;border-radius:12px;transition:opacity .3s}   /* phones: under the nav, beside the explore button */
   body:not(.explore):not(.atop) .hud{opacity:0;pointer-events:none}   /* over the hero and the full-screen map; out of the way of the sections */

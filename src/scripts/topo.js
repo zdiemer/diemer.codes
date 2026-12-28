@@ -572,7 +572,7 @@ const SHOT=[
 ];
 SHOT.forEach(s=>{s.t=toXZ(...s.ll);if(s.f)s.f.xz=toXZ(...s.f.ll)});
 const SHOTM=SHOT.map(s=>{if(!s.m)return s;const o={...s,...s.m};o.t=toXZ(...o.ll);return o});
-const secs=[...document.querySelectorAll('main section')],cols=[...document.querySelectorAll('main .col')],navA=[...document.querySelectorAll('nav.top ul a')];
+const secs=[...document.querySelectorAll('main section')],cols=[...document.querySelectorAll('main .col')],hudEl=document.querySelector('.hud'),navA=[...document.querySelectorAll('nav.top ul a')];
 const ring=document.getElementById('ring'),rl=ring.querySelector('span'),hudLL=document.getElementById('ll'),hudAlt=document.getElementById('alt'),hudHdg=document.getElementById('hdg'),exBtn=document.getElementById('ex');
 let EX=1.5,exT=1.5;exBtn.onclick=()=>{exT=exT>1.2?1:1.5;exBtn.textContent=exT>1.2?'vertical ×1.5':'true scale ×1'};
 let W,Hh,asp,dpr,retro=false;function size(){dpr=retro?200/Math.min(innerWidth,innerHeight):Math.min(devicePixelRatio||1,coarse?1.5:1.75);W=innerWidth;Hh=innerHeight;cv.width=W*dpr|0;cv.height=Hh*dpr|0;gl.viewport(0,0,cv.width,cv.height);asp=W/Hh}
@@ -1621,7 +1621,8 @@ function frame(now){
     const ds=Math.hypot(o.dx-eye[0],o.dy*EX-eye[1],o.dz-eye[2]);PQ.push({o,x:p[0],y:p[1],pr:60-Math.min(25,ds/D*6)+(o.lv?8:0)})}
   PQ.sort((a,b)=>b.pr-a.pr);
   const placed=[],cap=coarse?5:lvl?12:8;let nP=0;
-  if(!free)for(const c of cols){const b=c.getBoundingClientRect();if(b.bottom>0&&b.top<Hh)placed.push([b.left,b.top,b.right,b.bottom])}   // never under the page's own text
+  let under=false;if(!free){const h=hudEl.getBoundingClientRect();for(const c of cols){const b=c.getBoundingClientRect();if(b.bottom>0&&b.top<Hh)placed.push([b.left,b.top,b.right,b.bottom]);if(b.bottom>h.top&&b.top<h.bottom)under=true}}
+  if(under!==frame.un)document.body.classList.toggle('under',frame.un=under);   // never under the page's own text
   const free_=(r)=>placed.every(q=>r[2]<q[0]||r[0]>q[2]||r[3]<q[1]||r[1]>q[3]);
   for(const c of PQ){let r;
     if(c.L){const L=c.L;r=L.area?[c.x-L.w/2,c.y+6-L.h,c.x+L.w/2,c.y+6]:[c.x-L.w/2,c.y-24-L.h,c.x+L.w/2,c.y-24]}

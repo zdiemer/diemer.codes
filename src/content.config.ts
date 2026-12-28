@@ -16,13 +16,14 @@ const projects = defineCollection({
   loader: file('src/data/projects.json'),
   schema: z.object({
     id: z.string(),
-    active: z.enum(['active', 'activating', 'inactive']),
-    sub: z.enum(['running', 'exited', 'start', 'dead']),
+    /** featured ones are on the home page, in this file's order */
+    group: z.enum(['featured', 'more', 'college']),
+    status: z.enum(['running', 'shipped', 'building']).optional(),
     description: z.string(),
-    /** a few words for the map legend on the home page */
-    short: z.string().optional(),
-    url: z.string().url().optional(),
-    private: z.boolean().default(false),
+    site: z.string().url().optional(),
+    repo: z.string().url().optional(),
+    /** 640x480, shown in the window that follows the mouse */
+    image: z.string().optional(),
   }),
 });
 

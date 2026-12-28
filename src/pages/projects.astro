@@ -1,19 +1,18 @@
 ---
 import { getCollection } from 'astro:content';
 import Base from '../layouts/Base.astro';
+import ProjectRow from '../components/ProjectRow.astro';
 
 const projects = await getCollection('projects');
+const of = (group: string, status?: string) =>
+  projects.filter((p) => p.data.group === group && (!status || p.data.status === status));
 const groups = [
-  ['running', 'Running on the cluster', 'peak'],
-  ['exited', 'Shipped and standing', 'tower'],
-  ['start', 'Under construction', 'camp'],
-  ['dead', 'Retired', 'camp'],
+  ['Running', of('featured', 'running')],
+  ['Shipped', of('featured', 'shipped')],
+  ['Building', of('featured', 'building')],
+  ['More repos', of('more')],
+  ['College projects', of('college')],
 ] as const;
-const ICON = {
-  peak: '<path d="M1 15 L8 2 L15 15Z" fill="none" stroke="#ff6b4a" stroke-width="2"/>',
-  tower: '<path d="M8 1 V15 M3 15 L8 6 L13 15" fill="none" stroke="#f2fbfa" stroke-width="2"/>',
-  camp: '<rect x="3" y="3" width="10" height="10" fill="none" stroke="#9cc7c6" stroke-width="2"/>',
-};
 
 const jsonLd = {
   '@context': 'https://schema.org',
@@ -26,40 +25,21 @@ const jsonLd = {
 
 <Base
   title="projects · diemer.codes"
-  description="Things I build and run: self-hosted services on a home k3s cluster, emulators, bots, and the charts that keep them alive."
+  description="Things Zach Diemer has built: web apps, emulators, native game ports, a homelab, and a few college projects."
   jsonLd={jsonLd}
 >
   <main class="sheet gut">
     <div class="wp"><a href="/#projects">Waypoint two</a></div>
     <div class="coord">37.7935° N · 122.3905° W</div>
     <h1>Projects</h1>
-    <p class="lede">
-      Things I build and run, most of them on the cluster in the next room. Names without a link are
-      private repos.
-    </p>
+    <p class="lede">What I'm building, what's already running, and a few things from college.</p>
     {
-      groups.map(([sub, label, icon]) => {
-        const list = projects.filter((p) => p.data.sub === sub);
-        return (
-          list.length > 0 && (
-            <section>
-              <h2>
-                <svg viewBox="0 0 16 16" aria-hidden="true" set:html={ICON[icon]} />
-                {label}
-              </h2>
-              <ul>
-                {list.map((p) => (
-                  <li>
-                    <b>{p.data.url ? <a href={p.data.url}>{p.data.id}</a> : p.data.id}</b>
-                    <span>{p.data.description}</span>
-                    <i>{p.data.private ? 'private' : p.data.url ? 'source ↗' : ''}</i>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )
-        );
-      })
+      groups.map(([label, list]) => (
+        <section>
+          <h2>{label}</h2>
+          <ul>{list.map((p) => <ProjectRow p={p} />)}</ul>
+        </section>
+      ))
     }
   </main>
 </Base>
@@ -70,32 +50,16 @@ const jsonLd = {
   .lede { max-width: 52ch; margin-bottom: 40px; }
   section { max-width: 900px; margin-bottom: 44px; }
   h2 {
-    display: flex;
-    align-items: center;
-    gap: 12px;
     font-size: 15px;
     letter-spacing: 0.14em;
     text-transform: uppercase;
     color: var(--dim);
     margin: 0 0 6px;
   }
-  h2 svg { width: 16px; height: 16px; }
   ul { list-style: none; margin: 0; padding: 0; }
-  li {
-    display: grid;
-    grid-template-columns: minmax(0, 11em) minmax(0, 1fr) auto;
-    gap: 6px 18px;
-    align-items: baseline;
-    padding: 16px 0;
-    border-bottom: 1px solid var(--line);
-    color: var(--dim);
-  }
-  li b { font-size: 20px; font-weight: 800; color: var(--ink); }
-  li b a { color: inherit; text-decoration: none; }
-  li b a:hover { color: var(--acc); }
-  li i { font: 500 12px var(--mono); font-style: normal; color: var(--dim); }
-  @media (max-width: 640px) {
-    li { grid-template-columns: minmax(0, 1fr) auto; }
-    li span { grid-column: 1 / -1; grid-row: 2; }
-  }
 </style>
+
+<script>
+  import { startPeek } from '../scripts/peek.js';
+  startPeek();
+</script>

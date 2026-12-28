@@ -1,74 +1,187 @@
 [
   {
-    "id": "selfhosted",
-    "active": "active",
-    "sub": "running",
-    "description": "Helm charts and scripts for everything on the home k3s cluster — the lab itself",
-    "short": "the lab itself, in Helm charts",
-    "url": "https://github.com/zdiemer/selfhosted"
-  },
-  {
-    "id": "money",
-    "active": "active",
-    "sub": "running",
-    "description": "Self-hosted finance and financial-independence dashboard",
-    "short": "finance and FI dashboard",
-    "private": true
-  },
-  {
-    "id": "sms-relay",
-    "active": "active",
-    "sub": "running",
-    "description": "Durable send/receive SMS API in front of an Android handset — a self-hosted Twilio",
-    "short": "a self-hosted Twilio",
-    "url": "https://github.com/zdiemer/sms-relay"
+    "id": "talaria",
+    "group": "featured",
+    "status": "running",
+    "description": "track deals across peer-to-peer marketplaces",
+    "site": "https://talaria.deals",
+    "image": "/projects/talaria.webp"
   },
   {
     "id": "gamedex",
-    "active": "active",
-    "sub": "running",
-    "description": "Searchable browser for a Dropbox-hosted games spreadsheet — FastAPI + vanilla JS",
-    "short": "games spreadsheet browser",
-    "url": "https://github.com/zdiemer/gamedex"
+    "group": "featured",
+    "status": "running",
+    "description": "personal video game tracker",
+    "site": "https://games.diemer.codes",
+    "repo": "https://github.com/zdiemer/gamedex",
+    "image": "/projects/gamedex.webp"
+  },
+  {
+    "id": "whatnow.gg",
+    "group": "featured",
+    "status": "running",
+    "description": "choose a game to play from your Steam library",
+    "site": "https://whatnow.gg",
+    "image": "/projects/whatnow.webp"
+  },
+  {
+    "id": "selfhosted",
+    "group": "featured",
+    "status": "running",
+    "description": "my homelab setup",
+    "repo": "https://github.com/zdiemer/selfhosted",
+    "image": "/projects/selfhosted.webp"
   },
   {
     "id": "smitele-bot",
-    "active": "active",
-    "sub": "running",
-    "description": "Discord bot for the Smite-le game the SPL plays between matches",
-    "short": "Discord bot for Smite-le",
-    "url": "https://github.com/zdiemer/smitele-bot"
-  },
-  {
-    "id": "talaria",
-    "active": "active",
-    "sub": "running",
-    "description": "Auction watcher with deal alerts",
-    "short": "auction deal alerts",
-    "private": true
-  },
-  {
-    "id": "zodemu",
-    "active": "activating",
-    "sub": "start",
-    "description": "Tapwave Zodiac emulator — LLE CPU, HLE GPU and OS, in Rust",
-    "short": "Tapwave Zodiac emulator",
-    "private": true
+    "group": "featured",
+    "status": "running",
+    "description": "Discord bot for Smite",
+    "repo": "https://github.com/zdiemer/smitele-bot",
+    "image": "/projects/smitele-bot.webp"
   },
   {
     "id": "magiceyes",
-    "active": "active",
-    "sub": "exited",
-    "description": "Cross-platform GP2X / Wiz / Caanoo emulator wrapped around Unicorn",
-    "short": "GP2X / Wiz emulator",
-    "url": "https://github.com/zdiemer/magiceyes"
+    "group": "featured",
+    "status": "shipped",
+    "description": "GP2X / Wiz / Caanoo emulator",
+    "repo": "https://github.com/zdiemer/magiceyes",
+    "image": "/projects/magiceyes.webp"
+  },
+  {
+    "id": "chrono-trigger-reimplemented",
+    "group": "featured",
+    "status": "building",
+    "description": "native C reimplementation of Chrono Trigger (SNES)",
+    "repo": "https://github.com/zdiemer/chrono-trigger-reimplemented",
+    "image": "/projects/chrono-trigger-reimplemented.webp"
+  },
+  {
+    "id": "haze-recomp",
+    "group": "featured",
+    "status": "building",
+    "description": "native Windows recompilation of Haze (PS3)",
+    "repo": "https://github.com/zdiemer/haze-recomp",
+    "image": "/projects/haze-recomp.webp"
+  },
+  {
+    "id": "vxp",
+    "group": "featured",
+    "status": "shipped",
+    "description": "VideoNow XP player",
+    "repo": "https://github.com/zdiemer/vxp",
+    "image": "/projects/vxp.webp"
+  },
+  {
+    "id": "exen-reloaded",
+    "group": "featured",
+    "status": "shipped",
+    "description": "reimplemented ExEn emulator",
+    "repo": "https://github.com/zdiemer/exen-reloaded",
+    "image": "/projects/exen-reloaded.webp"
+  },
+  {
+    "id": "gamewave-emu",
+    "group": "featured",
+    "status": "shipped",
+    "description": "Game Wave Family Entertainment System emulator",
+    "repo": "https://github.com/zdiemer/gamewave-emu",
+    "image": "/projects/gamewave-emu.webp"
+  },
+  {
+    "id": "diemer.codes",
+    "group": "more",
+    "description": "this site",
+    "repo": "https://github.com/zdiemer/diemer.codes"
+  },
+  {
+    "id": "sms-relay",
+    "group": "more",
+    "description": "self-hosted SMS gateway that sends and receives texts through an Android phone",
+    "repo": "https://github.com/zdiemer/sms-relay"
   },
   {
     "id": "k3s-cluster",
-    "active": "active",
-    "sub": "exited",
-    "description": "Bootstrap scripts for joining new hardware to the cluster",
-    "short": "bootstrap for new hardware",
-    "url": "https://github.com/zdiemer/k3s-cluster"
+    "group": "more",
+    "description": "scripts for adding a new machine to my homelab",
+    "repo": "https://github.com/zdiemer/k3s-cluster"
+  },
+  {
+    "id": "DMGSS",
+    "group": "more",
+    "description": "Game Boy emulator experiment in pure HTML and CSS",
+    "repo": "https://github.com/zdiemer/DMGSS"
+  },
+  {
+    "id": "ror2-unofficial-dedicated-server",
+    "group": "more",
+    "description": "headless dedicated server mod for Risk of Rain 2",
+    "repo": "https://github.com/zdiemer/ror2-unofficial-dedicated-server"
+  },
+  {
+    "id": "ror2-unofficial-dedicated-server-docker",
+    "group": "more",
+    "description": "container and Helm chart for that server",
+    "repo": "https://github.com/zdiemer/ror2-unofficial-dedicated-server-docker"
+  },
+  {
+    "id": "ps3recomp",
+    "group": "more",
+    "description": "PS3 recompilation runtime; my fork carries the work behind haze-recomp",
+    "repo": "https://github.com/zdiemer/ps3recomp"
+  },
+  {
+    "id": "redalert2-recomp",
+    "group": "more",
+    "description": "Red Alert 2 recompilation; my fork runs it in the browser",
+    "repo": "https://github.com/zdiemer/redalert2-recomp"
+  },
+  {
+    "id": "GamePicker",
+    "group": "more",
+    "description": "picks what to play next from my backlog",
+    "repo": "https://github.com/zdiemer/GamePicker"
+  },
+  {
+    "id": "GamesMaster",
+    "group": "more",
+    "description": "turns my backlog spreadsheet into a database",
+    "repo": "https://github.com/zdiemer/GamesMaster"
+  },
+  {
+    "id": "simplescraper",
+    "group": "more",
+    "description": "small Python web scraping utility",
+    "repo": "https://github.com/zdiemer/simplescraper"
+  },
+  {
+    "id": "nespy",
+    "group": "more",
+    "description": "the beginnings of an NES emulator in Python",
+    "repo": "https://github.com/zdiemer/nespy"
+  },
+  {
+    "id": "pybank",
+    "group": "college",
+    "description": "online banking site in Django, with a classmate (2016)",
+    "repo": "https://github.com/zdiemer/pybank"
+  },
+  {
+    "id": "Cloysta",
+    "group": "college",
+    "description": "Linux shell in C for Operating Systems, with a classmate (2015)",
+    "repo": "https://github.com/zdiemer/Cloysta"
+  },
+  {
+    "id": "my-data-structure",
+    "group": "college",
+    "description": "hash table in C++ for Data Structures (2015)",
+    "repo": "https://github.com/zdiemer/my-data-structure"
+  },
+  {
+    "id": "Breakout",
+    "group": "college",
+    "description": "Breakout in Java with a level editor, a team project (2014)",
+    "repo": "https://github.com/zdiemer/Breakout"
   }
 ]
