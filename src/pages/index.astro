@@ -143,7 +143,7 @@ const jsonLd = {
       >hdg <b id="hdg">000°</b></span
     ><span>time <b id="clock">15:30</b></span><button id="tm" type="button" aria-pressed="true"
       title="Live: the real time and weather. Tour: a scripted flight from afternoon into night">live</button
-    ><a id="alert" href="https://forecast.weather.gov/MapClick.php?lat=37.77&lon=-122.44" hidden></a><span>sky <b id="sky">…</b></span><span>air <b id="aqi">…</b></span><span>tide <b id="tide">…</b></span><span>aloft <b id="air">…</b></span><span>transit <b id="trn">…</b></span><span>boats <b id="bts">…</b></span><span id="ex" role="group" aria-label="Vertical exaggeration">vertical{[1, 2, 4, 7].map((x) => <button type="button" value={x} aria-pressed={String(x === 2)}>{x}×</button>)}</span>
+    ><a id="alert" href="https://forecast.weather.gov/MapClick.php?lat=37.77&lon=-122.44" hidden></a><span>sky <b id="sky">…</b></span><span>air <b id="aqi">…</b></span><span>tide <b id="tide">…</b></span><span>aloft <b id="air">…</b></span><span>transit <b id="trn">…</b></span><span>boats <b id="bts">…</b></span><span id="ex" role="group" aria-label="Terrain height">terrain{[1, 2, 4, 7].map((x) => <button type="button" value={x} aria-pressed={String(x === 2)}>{x}×</button>)}</span>
   </div>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true"
     ><filter id="retro" color-interpolation-filters="sRGB"

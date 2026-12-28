@@ -138,10 +138,10 @@ void main(){
 
 // buildings: Int16 x4 = x*2, z*2, base*4, height*4 (0 on the bottom ring)
 const B=prog(`#version 300 es
-in vec4 a;uniform mat4 PV;uniform float EX,grow;uniform vec2 go;out vec3 wp;out float hy;out float hb;flat out float ht;
+in vec4 a;in float up;uniform mat4 PV;uniform float EX,grow,rig;uniform vec2 go;out vec3 wp;out float hy;out float hb;flat out float ht;
 uniform float xs;uniform vec2 org;
 void main(){vec2 xz=org+a.xy*xs;float d=floor(distance(xz,go)/160.)*160.;float g=clamp(grow*1.4-d/7000.,0.,1.);g=g*g*(3.-2.*g);
-  float y=(a.z+a.w*g)*.25;hy=y;hb=a.w*g*.25;ht=hb;wp=vec3(xz.x,y*EX,xz.y);gl_Position=PV*vec4(wp,1.);}`,
+  float y=(a.z+a.w*g)*.25;hy=y;hb=a.w*g*.25;ht=hb;wp=vec3(xz.x,(a.z+up)*.25*mix(EX,1.,rig)+hb-up*.25,xz.y);gl_Position=PV*vec4(wp,1.);}`,
 `#version 300 es
 precision highp float;in vec3 wp;in float hy;in float hb;flat in float ht;out vec4 o;uniform float coral,fe;uniform vec4 bcol;${COMMON}
 void main(){
@@ -177,7 +177,7 @@ void main(){
   if(co>0.)c=(bcol.rgb*(.62+.5*sh*D*sunC())+roof*.06)*mix(1.,bcol.a,Nn);   // bridge paint; .a = how lit it is at night
   c=mix(c,cc,clamp(s*.85+r*.6+fo*.18,0.,1.));
   c=fogit(c,wp);o=vec4(mix(bg,c,edgeA(wp.xz)),1.);}`,
-['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','dr','EX','grow','go','coral','xs','org','bcol','fe']);
+['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','dr','EX','rig','grow','go','coral','xs','org','bcol','fe']);
 
 // lines: roads + bridge cables. vec4 = x, y(m above sea), z, alpha
 const LN=prog(`#version 300 es
@@ -340,7 +340,7 @@ const LM=[
 const labEl=document.getElementById('labels');
 LM.forEach(L=>{let[x,z]=toXZ(...L.ll);
   if(L.peak&&!L.off){let best=-1e9,bx=x,bz=z;for(let dz=-300;dz<=300;dz+=12)for(let dx=-300;dx<=300;dx+=12){if(dx*dx+dz*dz>90000)continue;const e=elev(x+dx,z+dz);if(e>best){best=e;bx=x+dx;bz=z+dz}}x=bx;z=bz;L.cap=Math.round(best)+' m elev'}
-  L.x=x;L.z=z;L.g=L.off?0:land(x,z);
+  L.hm=L.h;L.x=x;L.z=z;L.g=L.off?0:land(x,z);
   const d=document.createElement('div');d.className='lm'+(L.area?' area':'')+(L.t>1?' minor':'');
   d.innerHTML=L.area?`<span>${L.n}</span>`:`<i></i><span>${L.n}${L.cap?`<small>${L.cap}</small>`:''}</span>`;labEl.appendChild(d);L.el=d;L.vis=0;L.occ=0});
 
@@ -425,9 +425,9 @@ function pickLane(){let r=rnd()*laneW;for(const l of LANES){r-=l.w;if(r<=0)retur
 const CARS=[...Array(coarse?500:1500)].map(()=>{const l=pickLane();return{l,s:rnd()*l.len,d:rnd()<.5?1:-1,v:45+rnd()*40}});
 const FERRY=[["Sausalito - San Francisco Pier 41",[-3310,-9558,-3309,-9541,-3301,-9522,-3286,-9506,-440,-7143,351,-6395,746,-6020,1932,-4897,2186,-4661,2276,-4549,2308,-4512,2337,-4472,2423,-4379,2425,-4374,2425,-4370,2422,-4366]],["Alcatraz - Pier 33 Alcatraz Landing",[3156,-4103,3165,-4105,3173,-4111,3187,-4130,3209,-4176,3220,-4227,3223,-4264,3221,-4302,3219,-4338,3212,-4375,3203,-4407,3182,-4454,3140,-4531,3093,-4603,3037,-4677,2878,-4856,1949,-6063,1866,-6179,1797,-6242,1732,-6282,1711,-6291,1702,-6291,1693,-6290,1690,-6289]],["Larkspur - San Francisco Ferry Building",[-6024,-19394,-6019,-19398,-6014,-19401,-6006,-19401,-5999,-19401,-5992,-19398,-5929,-19316,-5861,-19260,-5648,-19166,-5444,-19096,-5198,-18963,-5030,-18760,-4981,-18724,-4695,-18632,-4453,-18476,-4339,-18449,-4085,-18505,-3810,-18483,-3590,-18435,-3353,-18365,-2945,-18194,-2442,-17876,-1880,-17315,1933,-12521,1992,-12443,2041,-12366,2061,-12316,2075,-12265,3956,-5850,3971,-5777,3987,-5713,4534,-3958,4542,-3919,4539,-3882,4478,-3474,4464,-3421,4445,-3369,4196,-2966,4178,-2952,4155,-2950,4133,-2959,4126,-2977]],["Angel Island - San Francisco Ferry Building",[414,-10955,394,-10958,381,-10959,367,-10960,284,-10977,264,-11002,244,-11041,245,-11082,256,-11126,312,-11208,436,-11376,661,-11513,927,-11552,1256,-11525,1516,-11474,1809,-11346,2093,-11086,2421,-10747,2557,-10502,2603,-10424,3943,-5848,3952,-5741,3965,-5706,4510,-3952,4517,-3916,4516,-3882,4456,-3485,4448,-3435,4440,-3415,4179,-2980,4168,-2969,4154,-2967,4139,-2967,4126,-2977]],["Tiburon - San Francisco Ferry Building",[-1361,-11403,-1366,-11399,-1366,-11397,-1366,-11394,-1364,-11392,-1354,-11385,-1298,-11349,-1269,-11316,-1250,-11276,-1224,-11213,-961,-10106,-946,-10041,-924,-9979,-454,-8850,-390,-8697,-303,-8538,-205,-8400,-99,-8276,55,-8165,3858,-5855,3897,-5824,3931,-5789,3960,-5750,3981,-5711,4522,-3956,4529,-3919,4529,-3882,4465,-3476,4451,-3424,4426,-3378,4183,-2976,4169,-2965,4154,-2962,4138,-2964,4126,-2977]],["Sausalito - San Francisco Ferry Building",[-3310,-9558,-3302,-9542,-3288,-9528,-3268,-9518,-29,-8201,52,-8160,3855,-5851,3893,-5821,3927,-5786,3956,-5747,3976,-5709,4528,-3957,4534,-3919,4534,-3882,4472,-3474,4459,-3421,4438,-3371,4192,-2970,4175,-2956,4155,-2954,4135,-2960,4126,-2977]],["Vallejo - San Francisco Ferry Building",[15576,-36622,15560,-36623,15544,-36620,15529,-36615,15507,-36601,15480,-36567,15465,-36516,15461,-36471,15484,-36411,15546,-36319,15657,-36176,16035,-35756,16413,-35201,17204,-34087,17293,-33899,17306,-33691,17242,-33493,17108,-33332,16925,-33231,14278,-32155,10039,-31341,9373,-31070,5945,-28926,5279,-28375,-75,-21729,-253,-21396,-331,-21028,-301,-20652,-87,-20176,962,-18685,1148,-18217,2070,-12263,3950,-5849,3957,-5775,3970,-5707,4516,-3953,4523,-3918,4522,-3882,4460,-3477,4434,-3315,4403,-3210,4306,-2852,4304,-2846,4300,-2837,4298,-2833,4288,-2823,4272,-2810,4270,-2807,4269,-2804,4269,-2800]],["Richmond - San Francisco Ferry Building",[4269,-2800,4270,-2804,4272,-2807,4303,-2829,4308,-2834,4312,-2843,4484,-3473,4545,-3882,4548,-3920,4540,-3960,3992,-5716,3976,-5779,3962,-5851,2081,-12266,2072,-12318,2073,-12375,2086,-12431,3413,-14712,3492,-14867,3609,-14996,3756,-15091,3923,-15143,4097,-15151,6656,-14740,6708,-14737,6821,-14755,6921,-14806,7001,-14884,7054,-14982,7075,-15092,7091,-15431]],["San Francisco Pier 41 - San Francisco Ferry Building",[4300,-2760,4299,-2773,4301,-2785,4305,-2796,4311,-2816,4451,-3329,4455,-3348,4456,-3373,4441,-3429,4421,-3473,4204,-3909,4031,-4093,3869,-4259,3710,-4398,3571,-4510,3397,-4643,3257,-4737,3040,-4832,2762,-4876,2715,-4881,2666,-4883,2601,-4868,2541,-4846,2479,-4818,2421,-4782,2386,-4743,2362,-4703,2342,-4653,2338,-4623,2339,-4600,2342,-4560,2358,-4502,2369,-4483,2447,-4404,2452,-4398,2454,-4390,2450,-4384]],["Alameda Main Street - San Francisco Ferry Building",[4330,-2720,4333,-2731,4338,-2741,4348,-2749,4387,-2763,4423,-2770,4467,-2769,4505,-2760,4973,-2570,5043,-2551,5115,-2540,5185,-2537,5266,-2543,5345,-2556,8448,-3358,8651,-3400,8857,-3398,9029,-3362,11829,-2486,11906,-2479,12702,-2479,12736,-2471,12765,-2454,12790,-2430,12806,-2399,12814,-2344]],["Harbor Bay - San Francisco Ferry Building",[4300,-2760,4301,-2772,4304,-2784,4318,-2798,4344,-2808,4372,-2812,4397,-2811,4425,-2804,4511,-2776,4980,-2587,5277,-2465,5345,-2431,16070,3735,16078,3741]],["Oakland Jack London Square - San Francisco Ferry Building",[4330,-2720,4328,-2731,4334,-2744,4345,-2753,4385,-2769,4423,-2775,4467,-2774,4507,-2765,4975,-2576,5044,-2557,5116,-2546,5183,-2543,5264,-2550,5344,-2563,8446,-3365,8651,-3406,8858,-3404,9030,-3369,11830,-2492,11907,-2486,12702,-2486,12780,-2487,12843,-2490,12872,-2492,12987,-2503,13924,-2676,13970,-2691,14023,-2718,14053,-2726,14074,-2721]],["Alameda Seaplane - San Francisco Ferry Building",[12398,-794,12396,-787,12384,-776,12355,-768,11969,-791,11908,-781,11821,-728,11520,-480,11377,-436,11208,-429,9712,-652,5365,-2473,5108,-2625,4587,-2843,4450,-2864,4393,-2831,4359,-2828,4329,-2817,4312,-2802,4303,-2785,4300,-2773,4300,-2760]],["Treasure Island - San Francisco Ferry Building",[4126,-2977,4136,-2962,4154,-2957,4172,-2960,4188,-2973,4431,-3375,4441,-3389,5847,-5114,5858,-5126,5871,-5129,5883,-5123]]];
 const BOATS=FERRY.map(([n,v],i)=>{const pts=[];for(let k=0;k<v.length;k+=2)pts.push([v[k],v[k+1]]);const before=LANES.length;mkLane(pts,()=>1.2,0);const l=LANES.pop();return{l,s:rnd()*l.len,d:i%2?1:-1,v:38+rnd()*12}});
-const AVL=[[13,15.1,298],[13.1,-15.5,298],[-13.6,-.2,298],[13,15.1,232],[13.1,-15.5,232],[-13.5,-.1,232]].map(([a,b,h])=>[SUTRO[0]+a,SUTRO[1]+b,h]).concat([...GG_S.concat(GG_N).map(q=>[...toXZ(...q),227]),...BAYT.map(q=>[...toXZ(...q),160]),[...toXZ(37.78978,-122.39691),326],[...toXZ(37.79517,-122.40279),260],[...toXZ(37.78955,-122.39545),244],[...toXZ(...SAS),160]]).map(([x,z,h],i)=>({x,z,y:land(x,z)+h+2,i}));
+const AVL=[[13,15.1,298],[13.1,-15.5,298],[-13.6,-.2,298],[13,15.1,232],[13.1,-15.5,232],[-13.5,-.1,232]].map(([a,b,h])=>[SUTRO[0]+a,SUTRO[1]+b,h]).concat([...GG_S.concat(GG_N).map(q=>[...toXZ(...q),227]),...BAYT.map(q=>[...toXZ(...q),160]),[...toXZ(37.78978,-122.39691),326],[...toXZ(37.79517,-122.40279),260],[...toXZ(37.78955,-122.39545),244],[...toXZ(...SAS),160]]).map(([x,z,h],i)=>({x,z,g:i>5&&i<14||i===17?0:land(x,z),h:h+2+(i>5&&i<14||i===17?land(x,z):0),i}));
 // Alcatraz light: the lantern atop the 1909 tower, white, one flash every 5 s
-const LH=ISL.alc.filter(t=>t.k==='light').map(t=>{const n=t.v.length/2;let x=0,z=0;for(let k=0;k<n;k++){x+=t.v[k*2]/n;z+=t.v[k*2+1]/n}return{x,z,y:land(x,z)+t.h}});
+const LH=ISL.alc.filter(t=>t.k==='light').map(t=>{const n=t.v.length/2;let x=0,z=0;for(let k=0;k<n;k++){x+=t.v[k*2]/n;z+=t.v[k*2+1]/n}return{x,z,g:land(x,z),h:t.h}});
 const FLMAX=120,FLTR=45;   // live aircraft: at most 120 shown, 45 trail samples (90 s) each
 // airliner mesh: fuselage and engine tubes, swept wings, tailplane, fin (unit length, nose +z, y up, x to the right wing)
 const PLM=(()=>{const T=[],quad=(a,b,c,d)=>T.push(...a,...b,...c,...a,...c,...d);
@@ -596,7 +596,8 @@ SHOT.forEach(s=>{s.t=toXZ(...s.ll);if(s.f)s.f.xz=toXZ(...s.f.ll)});
 const SHOTM=SHOT.map(s=>{if(!s.m)return s;const o={...s,...s.m};o.t=toXZ(...o.ll);return o});
 const secs=[...document.querySelectorAll('main section')],cols=[...document.querySelectorAll('main .col')],hudEl=document.querySelector('.hud'),navA=[...document.querySelectorAll('nav.top ul a')];
 const ring=document.getElementById('ring'),rl=ring.querySelector('span'),hudLL=document.getElementById('ll'),hudAlt=document.getElementById('alt'),hudHdg=document.getElementById('hdg'),exEl=document.getElementById('ex');
-let EX=2,exT=2;   // vertical exaggeration: 1, 2, 4 or 7
+let EX=2,exT=2;   // vertical exaggeration of the land: 1, 2, 4 or 7. Buildings stand on it at their true height, bridges keep their true size.
+// Heights handed to the shaders are multiplied by EX, so a height above the ground is divided by it first: ground + h/EX
 exEl.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;exT=+b.value;exEl.querySelectorAll('button').forEach(q=>q.setAttribute('aria-pressed',String(q===b)))});
 let W,Hh,asp,dpr,retro=false;function size(){dpr=retro?200/Math.min(innerWidth,innerHeight):Math.min(devicePixelRatio||1,coarse?1.5:1.75);W=innerWidth;Hh=innerHeight;cv.width=W*dpr|0;cv.height=Hh*dpr|0;gl.viewport(0,0,cv.width,cv.height);asp=W/Hh}
 size();addEventListener('resize',size);
@@ -614,7 +615,7 @@ let free=null,fol=null;   // fol: what the camera follows in explore mode: {p: h
 const PTR=new Map(),xBtn=document.getElementById('explore'),xLbl=xBtn?.querySelector('span');
 const clampF=()=>{free.d=Math.max(70,Math.min(105000,free.d));free.pt=Math.max(8,Math.min(88,free.pt));
   free.tx=Math.max(bnd[0]-6000,Math.min(bnd[2]+6000,free.tx));free.tz=Math.max(bnd[1]-6000,Math.min(bnd[3]+6000,free.tz))};
-const folPos=()=>{if(!fol)return null;if(fol.p){const o=FL.get(fol.p);return o&&[o.dx,o.dy,o.dz]}if(fol.b){const b=SHIPS.get(fol.b);return b&&b.dx!=null?[b.dx,b.H*.3,b.dz]:null}const v=TV.get(fol.v);return v&&v.cx!=null?[v.cx,v.cy+2,v.cz]:null};
+const folPos=()=>{if(!fol)return null;if(fol.p){const o=FL.get(fol.p);return o&&[o.dx,o.my??o.dy,o.dz]}if(fol.b){const b=SHIPS.get(fol.b);return b&&b.dx!=null?[b.dx,b.H*.3/EX,b.dz]:null}const v=TV.get(fol.v);return v&&v.cx!=null?[v.cx,v.cy+2,v.cz]:null};
 function follow(f){fol=f;const q=folPos();if(!q){fol=null;return}fol.at=0;
   {const b=f.b&&SHIPS.get(f.b);free.d=Math.min(free.d,b?Math.max(160,Math.min(1500,b.L*4.2)):f.p?900:700);free.pt=b?Math.min(free.pt,24):f.p?Math.min(free.pt,28):Math.max(free.pt,55)}
   // the flight there: zoom, tilt and travel share one clock, and the thing clicked slides from where it was on screen to the middle
@@ -635,11 +636,11 @@ function card(){if(!cardEl)return;let h='',o=fol&&(fol.p?FL.get(fol.p):fol.b?SHI
 // the followed vehicle's whole route, lit up on the map
 const hlVao=gl.createVertexArray(),hlBuf=gl.createBuffer();let hlKey=null,hlCol=[1,1,1];
 {gl.bindVertexArray(hlVao);gl.bindBuffer(gl.ARRAY_BUFFER,hlBuf);const l=gl.getAttribLocation(LN.p,'a');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.FLOAT,false,0,0)}
-function highlight(v){if(fol.p||fol.b){hlN=0;return}const pt=v.u&&v.pat&&v.pat.p,k=fol.v+'|'+(pt?pt.n:v.route)+'|'+(v.line?v.line.to:'');if(k===hlKey&&hlN)return;hlKey=k;const gs=[];
+function highlight(v){if(fol.p||fol.b){hlN=0;return}const pt=v.u&&v.pat&&v.pat.p,k=fol.v+'|'+(pt?pt.n:v.route)+'|'+(v.line?v.line.to:'')+'|'+exT;if(k===hlKey&&hlN)return;hlKey=k;const gs=[];
   if(pt)for(let i=1;i<pt.q.length;i++){const g=BT.seg[pt.q[i-1]+'>'+pt.q[i]];if(g)gs.push([g,.95])}
   else{const Ls=linesOf(v.ag,v.route)||[];for(const l of Ls)gs.push([l.g,v.line&&l.to===v.line.to?.95:.3])}
   const V=[];for(const[g,al]of gs)for(let q=1;q<g.P.length;q++){const[ax,az]=g.P[q-1],[bx,bz]=g.P[q],n=Math.max(1,Math.ceil(Math.hypot(bx-ax,bz-az)/30));
-    for(let e=0;e<n;e++)for(const u of[e/n,(e+1)/n]){const x=ax+(bx-ax)*u,z=az+(bz-az)*u;V.push(x,(v.ferry?wtr(x,z):deckAt(x,z)??land(x,z))+4,z,al)}}
+    for(let e=0;e<n;e++)for(const u of[e/n,(e+1)/n]){const x=ax+(bx-ax)*u,z=az+(bz-az)*u;V.push(x,(v.ferry?wtr(x,z):deckAt(x,z)!=null?deckAt(x,z)/exT:land(x,z))+4,z,al)}}
   hlN=V.length/4;hlCol=v.c.map(c=>Math.min(1,c*1.1+.08));gl.bindBuffer(gl.ARRAY_BUFFER,hlBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(V),gl.DYNAMIC_DRAW)}
 function panF(dx,dy){unfollow();const u=free.d*2*Math.tan(FOV/2)/Hh,h=free.hd*Math.PI/180,s=1/Math.max(Math.sin(free.pt*Math.PI/180),.45);
   free.tx+=(-Math.cos(h)*dx+Math.sin(h)*dy*s)*u;free.tz+=(-Math.sin(h)*dx-Math.cos(h)*dy*s)*u;clampF()}
@@ -687,8 +688,9 @@ function lerpShot(f){const SL=asp<.85?SHOTM:SHOT,i=Math.min(SL.length-2,Math.flo
   const hop=Math.sin(Math.PI*u)*Math.min(.9,Math.hypot(b.t[0]-a.t[0],b.t[1]-a.t[1])/6000);
   return{tx:a.t[0]+(b.t[0]-a.t[0])*u,tz:a.t[1]+(b.t[1]-a.t[1])*u,ty:a.y+(b.y-a.y)*u,hd:a.hd+dh*u,pt:a.pt+(b.pt-a.pt)*u+hop*14,d:Math.exp(Math.log(a.d)*(1-u)+Math.log(b.d)*u)*(1+hop),fo}}
 // surface for picking: terrain plus a coarse raster of roof heights
-let ROOF=null,RR=null;const surf=(x,z)=>{let s=land(x,z);if(ROOF&&inTile(x,z)){const i=Math.round((x-X0)/CELL),j=Math.round((z-Z0)/CELL);if(i>=0&&j>=0&&i<NX&&j<NZ)s=Math.max(s,ROOF[j*NX+i])}
-  else if(RR){const i=Math.floor((x-RG.x0)/RG.cell),j=Math.floor((z-RG.z0)/RG.cell);if(i>=0&&j>=0&&i<RG.nx&&j<RG.nz)s=Math.max(s,RR[j*RG.nx+i])}return s};
+let ROOF=null,RR=null;const roofA=(x,z)=>{let s=land(x,z);if(ROOF&&inTile(x,z)){const i=Math.round((x-X0)/CELL),j=Math.round((z-Z0)/CELL);if(i>=0&&j>=0&&i<NX&&j<NZ)s=Math.max(s,ROOF[j*NX+i])}
+  else if(RR){const i=Math.floor((x-RG.x0)/RG.cell),j=Math.floor((z-RG.z0)/RG.cell);if(i>=0&&j>=0&&i<RG.nx&&j<RG.nz)s=Math.max(s,RR[j*RG.nx+i])}return s},
+  surf=(x,z)=>{const g=land(x,z);return g*EX+roofA(x,z)-g};   // as drawn
 
 // ---------- events: holidays, fireworks, Giants, earthquakes, alerts, air (what is on is decided in events.js) ----------
 let HOL=holiday(Date.now());setInterval(()=>HOL=holiday(Date.now()),15000);
@@ -710,22 +712,22 @@ function stepEvents(t,put,Nn,eye,room){const dTo=(x,z)=>Math.max(200,Math.hypot(
   if(HOL.show&&Nn>.35&&!reduce){const S=coarse?SHOWS[HOL.show].slice(0,1):SHOWS[HOL.show];fireworks(t,S,HOL.k,put,EX,dTo(...S[0]),room())}
   if(t>HRT&&t-HRT<16&&!reduce)fireworks(t,SHOWS.cove,1,put,EX,dTo(...SHOWS.cove[0]),room());
   if(GAME&&GAME.state==='Live'&&Nn>.05&&room()>9){const d=dTo(PARK.x,PARK.z),g=Math.min(130,150000/d);   // the park's light towers, and the lit field between them
-    for(let k=0;k<7;k++){const a=k/7*6.2832+.4;put(PARK.x+Math.cos(a)*105,PARK.g+44,PARK.z+Math.sin(a)*105,Math.max(3.4,Math.min(26,26000/d)),.95,.98,1,.95*Nn)}
-    put(PARK.x,PARK.g+20,PARK.z,g*1.5,.8,1,.86,.3*Nn)}
+    for(let k=0;k<7;k++){const a=k/7*6.2832+.4;put(PARK.x+Math.cos(a)*105,PARK.g+44/EX,PARK.z+Math.sin(a)*105,Math.max(3.4,Math.min(26,26000/d)),.95,.98,1,.95*Nn)}
+    put(PARK.x,PARK.g+20/EX,PARK.z,g*1.5,.8,1,.86,.3*Nn)}
   if(HOL.xmas&&Nn>.05)for(const T of TREES){const d=dTo(T.x,T.z);if(d>9000||room()<80)continue;const n=70,z=Math.max(1.6,Math.min(5,2600/d));
     for(let k=0;k<n;k++){const u=k/n,a=k*2.4,r=(1-u)*T.h*.3,tw=reduce?1:.65+.35*Math.sin(t*2+k*1.9),c=[[1,.25,.18],[1,.8,.4],[.35,.95,.45],[.45,.7,1]][k%4];put(T.x+Math.cos(a)*r,T.y+1+u*T.h/EX,T.z+Math.sin(a)*r,z,...c,.9*tw*Nn)}
     put(T.x,T.y+2+T.h/EX,T.z,z*2.4,1,.92,.6,Nn)}}
 function drawEvents(t,Nn,setC){const ec=HOL.xmas&&ecN&&Nn>.05;if(!ec&&!qkN)return;
   gl.useProgram(LN.p);setC(LN.U);gl.uniform1f(LN.U.lift,0);gl.uniform1f(LN.U.ef,1);gl.uniform1f(LN.U.fd,0);gl.uniform1f(LN.U.bl,0);
-  if(ec){gl.bindVertexArray(ecVao);gl.uniform3f(LN.U.col,1,.86,.58);gl.uniform1f(LN.U.am,Nn);gl.drawArrays(gl.LINES,0,ecN)}
+  if(ec){if(Math.abs(EX-ecEX)>.002)outlineEC();gl.bindVertexArray(ecVao);gl.uniform3f(LN.U.col,1,.86,.58);gl.uniform1f(LN.U.am,Nn);gl.drawArrays(gl.LINES,0,ecN)}
   if(qkN){gl.uniform3f(LN.U.col,1,.42,.29);gl.uniform1f(LN.U.am,1);gl.bindVertexArray(qkVao);gl.drawArrays(gl.LINES,0,qkN);
     if(!reduce&&QK.length){const V=[],now=Date.now();   // the last day's quakes, and always the latest one, send rings out; a quake minutes old sends them far
       QK.filter((q,i)=>!i||q.big&&now-q.at<864e5).slice(0,8).forEach((q,i)=>{const new_=now-q.at<18e5,R=q.r*(new_?9:3.2);for(let w=0;w<2;w++){const u=(t/(new_?3.2:5)+w*.5+i*.31)%1,r=q.r*.4+u*R,al=(1-u)*(1-u)*(new_?1:.75);
         for(let k=0;k<56;k++)for(const e of[k,k+1]){const a=e/56*6.28319,x=q.x+Math.cos(a)*r,z=q.z+Math.sin(a)*r;V.push(x,Math.max(0,land(x,z))+14,z,al)}}});
       gl.bindVertexArray(pqVao);gl.bindBuffer(gl.ARRAY_BUFFER,pqBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(V),gl.DYNAMIC_DRAW);gl.drawArrays(gl.LINES,0,V.length/4)}}}
-function outlineEC(){const V=[];for(const[p,b,h]of ECB){const n=p.length/2;for(let k=0;k<n;k++){const x=p[k*2],z=p[k*2+1],j=(k+1)%n,k0=(k+n-1)%n,x2=p[j*2],z2=p[j*2+1],
+let ecEX=0;function outlineEC(){const V=[];ecEX=EX;for(const[p,b,h]of ECB){const n=p.length/2;for(let k=0;k<n;k++){const x=p[k*2],z=p[k*2+1],j=(k+1)%n,k0=(k+n-1)%n,x2=p[j*2],z2=p[j*2+1],
     ax=x-p[k0*2],az=z-p[k0*2+1],bx=x2-x,bz=z2-z,turn=Math.abs(ax*bz-az*bx)/(Math.hypot(ax,az)*Math.hypot(bx,bz)+1e-6);
-    V.push(x,b+h,z,1,x2,b+h,z2,1);if(turn>.3)V.push(x,b+3,z,.9,x,b+h,z,.9)}}
+    const y=b+h/EX;V.push(x,y,z,1,x2,y,z2,1);if(turn>.3)V.push(x,b+3/EX,z,.9,x,y,z,.9)}}
   ecN=V.length/4;gl.bindBuffer(gl.ARRAY_BUFFER,ecBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(V),gl.STATIC_DRAW)}
 const quakeAt=(x,z)=>{let b=null,bd=1e9;for(const q of QK){const d=Math.hypot(q.x-x,q.z-z);if(d<Math.max(q.r*1.2,camS.d*.02)&&d<bd){b=q;bd=d}}if(!b)return'';const s=quakeText(b);return`<br><b>${s.mag}</b> earthquake · ${esc(s.when)}<br><small>${esc(s.place)} · ${b.km.toFixed(0)} km deep</small>`};
 async function pollQuakes(){if(document.hidden)return;const d=await fetchQuakes();if(!d)return;
@@ -758,14 +760,14 @@ async function buildRegionBld(){const u=await RBP;if(!u||!RG)return;
   for(let i=0;i<nt;i++,o+=8){const t={i:dv.getInt16(o,true),j:dv.getInt16(o+2,true),r:dv.getUint16(o+4,true),o:dv.getUint16(o+6,true)};nr+=t.r;no+=t.o;TT.push(t)}
   const u8=n=>{const a=u.subarray(o,o+n);o+=n;return a},u16=n=>{const a=u8(n*2),b=new Uint16Array(n);for(let i=0;i<n;i++)b[i]=a[i]|a[i+n]<<8;return b};
   const rx=u16(nr),rz=u16(nr),rl=u8(nr),rw=u8(nr),ra=u8(nr),rh=u8(nr),oc=u8(no),oh=u16(no);let nc=0;for(const c of oc)nc+=c;const od=new Int16Array(u16(nc*2).buffer);
-  const V=new Int16Array((nr*8+nc*2)*4),I=new Uint32Array(nr*30+nc*9),ec=typeof earcut==='function'?earcut:(f=>{const q=[];for(let k=1;k<f.length/2-1;k++)q.push(0,k,k+1);return q}),fl=new Float64Array(512),TS=4000;
+  const V=new Int16Array((nr*8+nc*2)*4),UP=new Int16Array(nr*8+nc*2),I=new Uint32Array(nr*30+nc*9),ec=typeof earcut==='function'?earcut:(f=>{const q=[];for(let k=1;k<f.length/2-1;k++)q.push(0,k,k+1);return q}),fl=new Float64Array(512),TS=4000;
   let v=0,ii=0,kr=0,ko=0,kd=0,last=performance.now();
   for(const t of TT){const ox=RG.x0+t.i*TS,oz=RG.z0+t.j*TS,T={x:ox,z:oz,s:ii,big:0,n:0,h:0,y:0};let gm=0,hm=0;
-    const put=(n,h)=>{let bs=1e9,x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(let k=0;k<n;k++){const x=ox+fl[k*2],z=oz+fl[k*2+1];bs=Math.min(bs,land(x,z));x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z)}
+    const put=(n,h)=>{let bs=1e9,hi=0,x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(let k=0;k<n;k++){const x=ox+fl[k*2],z=oz+fl[k*2+1];{const g=land(x,z);bs=Math.min(bs,g);hi=Math.max(hi,g)}x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z)}
       if(Math.hypot((x0+x1)/2-TACO[0],(z0+z1)/2-TACO[1])<14)return;   // modelled by hand
-      gm=Math.max(gm,bs);hm=Math.max(hm,bs+h);const v0=v;
+      hi=Math.min(hi,bs+h*.7);gm=Math.max(gm,bs);hm=Math.max(hm,bs+h);const v0=v;
       for(let j=Math.max(0,Math.floor((z0-RG.z0)/RG.cell));j<=Math.min(RG.nz-1,Math.floor((z1-RG.z0)/RG.cell));j++)for(let i=Math.max(0,Math.floor((x0-RG.x0)/RG.cell));i<=Math.min(RG.nx-1,Math.floor((x1-RG.x0)/RG.cell));i++)RR[j*RG.nx+i]=Math.max(RR[j*RG.nx+i],bs+h);   // roof grid, so the explore camera stays above these too
-      for(const hh of[0,h])for(let k=0;k<n;k++){V[v*4]=Math.round(fl[k*2]*5);V[v*4+1]=Math.round(fl[k*2+1]*5);V[v*4+2]=Math.round(bs*4)-(hh?0:4);V[v*4+3]=Math.round(hh*4);v++}
+      for(const hh of[0,h])for(let k=0;k<n;k++){V[v*4]=Math.round(fl[k*2]*5);V[v*4+1]=Math.round(fl[k*2+1]*5);V[v*4+2]=Math.round(bs*4)-(hh?0:4);V[v*4+3]=Math.round(hh*4);if(hh)UP[v]=Math.round((hi-bs)*4);v++}
       for(let k=0;k<n;k++){const k2=(k+1)%n;I[ii++]=v0+k;I[ii++]=v0+k2;I[ii++]=v0+n+k2;I[ii++]=v0+k;I[ii++]=v0+n+k2;I[ii++]=v0+n+k}
       if(n===4){for(const q of[0,1,2,0,2,3])I[ii++]=v0+n+q}else{const tr=ec(fl.subarray(0,n*2));for(let k=0;k<tr.length;k++)I[ii++]=v0+n+tr[k]}};
     for(let q=0;q<t.o;q++){const n=oc[ko],h=oh[ko++]/2;let x=0,z=0;for(let k=0;k<n;k++){x+=od[kd++];z+=od[kd++];fl[k*2]=x/2;fl[k*2+1]=z/2}put(n,h)}
@@ -777,6 +779,7 @@ async function buildRegionBld(){const u=await RBP;if(!u||!RG)return;
     if(performance.now()-last>14){await new Promise(r=>setTimeout(r));last=performance.now()}}
   const vao=gl.createVertexArray();gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,V.subarray(0,v*4),gl.STATIC_DRAW);
   const l=gl.getAttribLocation(B.p,'a');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.SHORT,false,0,0);
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,UP.subarray(0,v),gl.STATIC_DRAW);{const u=gl.getAttribLocation(B.p,'up');gl.enableVertexAttribArray(u);gl.vertexAttribPointer(u,1,gl.SHORT,false,0,0)}
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,I.subarray(0,ii),gl.STATIC_DRAW);rbVao=vao;rbN=ii}
 async function buildRegion(){const d=await RGP;if(!d)return;const m=d.meta,q=i16(await unz(d.dem)),nx=m.nx,nz=m.nz,D=new Float32Array(nx*nz);
   for(let i=0;i<D.length;i++)D[i]=q[i]/10;
@@ -1106,7 +1109,7 @@ function stepTransit(t,dt,eye,PV,W,Hh){tvN=0;VN.fill(0);if(!BT)return;const kpx=
     if(!v.u&&now-v.seen>600000)v.gone=1;
     if(path){const h=Math.min(C.cl*.35,8),a=polyAt(path,ps-h),b=polyAt(path,ps+h),c=polyAt(path,ps);cx=c[0];cz=c[1];ch=hdOf(b[0]-a[0],b[1]-a[1]);if(bus){cx+=Math.cos(ch)*1.7;cz+=Math.sin(ch)*1.7}}   // buses keep to the right-hand lane
     v.x=cx;v.z=cz;const me=v===fv,mate=fv&&!me&&fv.ag===v.ag&&(fv.u?fv.name===v.name:fv.route===v.route);
-    const gy=fer?wtr(cx,cz):bus&&deckAt(cx,cz)||land(cx,cz),ds=Math.hypot(cx-eye[0],gy*EX-eye[1],cz-eye[2]),big=me?2.6:mate?1.6:1,mp=bus?[4.5*big,2*big]:fer?[6,2.6]:[8*big,2.6*big],
+    const gy=fer?wtr(cx,cz):bus&&deckAt(cx,cz)/EX||land(cx,cz),ds=Math.hypot(cx-eye[0],gy*EX-eye[1],cz-eye[2]),big=me?2.6:mate?1.6:1,mp=bus?[4.5*big,2*big]:fer?[6,2.6]:[8*big,2.6*big],
       fa=(bus&&!me&&!mate?1-sm(6000,15000,ds):1)*(v.u||fer?1:v.f)*(fv&&!me&&!mate?.35:1);
     if(fa<.02){v.vis=0;v.cx=cx;v.cz=cz;v.cy=gy;continue}
     v.dh=v.dh==null?ch:v.dh+((((ch-v.dh)*180/Math.PI+540)%360-180)*Math.PI/180)*Math.min(1,dt*5);
@@ -1122,7 +1125,7 @@ function stepTransit(t,dt,eye,PV,W,Hh){tvN=0;VN.fill(0);if(!BT)return;const kpx=
       if(path){const f=polyAt(path,ps+o+C.cl*.35),r=polyAt(path,ps+o-C.cl*.35);h1=hdOf(f[0]-r[0],f[1]-r[1]);x1=(f[0]+r[0])/2;z1=(f[1]+r[1])/2;if(bus){x1=cx;z1=cz}}   // each car on its own stretch of the curve
       else{x1=cx+Math.sin(hh)*o;z1=cz-Math.cos(hh)*o;h1=hh}
       if(fer){vput(4,x1,wtr(x1,z1)-.9/EX,z1,h1,C.cl,C.W,C.H,al,c1,Math.sin(t*.7+(v.fx||0)*.01)*.012,c2,fl);continue}
-      const fx=Math.sin(h1)*C.cl*.45,fz=-Math.cos(h1)*C.cl*.45,dk=bus?deckAt(x1,z1):null,yf=dk??land(x1+fx,z1+fz),yb=dk??land(x1-fx,z1-fz);
+      const fx=Math.sin(h1)*C.cl*.45,fz=-Math.cos(h1)*C.cl*.45,dk=bus&&deckAt(x1,z1)!=null?deckAt(x1,z1)/EX:null,yf=dk??land(x1+fx,z1+fz),yb=dk??land(x1-fx,z1-fz);
       vput(C.m,x1,(yf+yb)/2+.12,z1,h1,C.cl,C.W,C.H,al,c1,Math.atan2((yf-yb)*EX,C.cl*.9),c2,fl)}}
   liveF=nf;
   if(!liveF)for(const bt of BOATS){const[x,,z]=lanePos(bt.l,bt.s),[x2,,z2]=lanePos(bt.l,bt.s+bt.d*12),h=Math.atan2(x2-x,-(z2-z)),ds=Math.hypot(x-eye[0],eye[1],z-eye[2]),F=FERRYC,
@@ -1287,7 +1290,7 @@ gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,V
 {const l=gl.getAttribLocation(VH.p,'p');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.FLOAT,false,0,0)}
 const vhBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vhBuf);gl.bufferData(gl.ARRAY_BUFFER,Math.max(...VC)*64,gl.DYNAMIC_DRAW);
 for(const[nm,of]of[['ia',0],['ib',16],['ic',32],['id',48]]){const l=gl.getAttribLocation(VH.p,nm);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.FLOAT,false,64,of);gl.vertexAttribDivisor(l,1)}
-let bVao=null,bMain=0,bCoral=0,bCoralOff=0,bBW=0,bBE=0,bCrown=0,bCrownOff=0,bSutro=0,bSutroOff=0,bLk=0,bLkOff=0,grow0=-1;
+let bVao=null,bMain=0,bCoral=0,bCoralOff=0,bBW=0,bBE=0,bCrn=0,bCrown=0,bCrownOff=0,bSutro=0,bSutroOff=0,bLk=0,bLkOff=0,grow0=-1;
 const TAC=toXZ(37.79517,-122.40279),COIT=[3009,-3593.5],FB=[4101,-2834],FBT=[4086,-2824];  // centres from the OSM outlines
 async function buildCity(){
   const bc=await unz(R.bc),bv=i16(await unz(R.bv)),bh=i16(await unz(R.bh)),bb=i16(await unz(R.bb));
@@ -1295,14 +1298,15 @@ async function buildCity(){
   for(const t of R.tall){const n=t.v.length/2;nv+=n*2;ni+=n*6+(n-2)*3}for(const p of prisms){nv+=8;ni+=24+6}nv+=5000;ni+=20000;
   for(const t of ISL.alc.concat(ISL.ti)){const n=t.v.length/2;nv+=n*2+16;ni+=n*6+(n-2)*3+60}nv+=2400+14000;ni+=9000+36000;  // islands; bridge towers and piers
   const SKIP=new Set(ISL.ti.flatMap(t=>t.x||[]));  // DataSF footprints the new Treasure Island towers replace
-  const V=new Int16Array(nv*4),I=new Uint32Array(ni),IC=[],IBW=[],IBE=[],GRP=[null,IC,IBW,IBE];ROOF=new Float32Array(NX*NZ);
+  const V=new Int16Array(nv*4),UP=new Int16Array(nv),I=new Uint32Array(ni),IC=[],IBW=[],IBE=[],GRP=[null,IC,IBW,IBE];ROOF=new Float32Array(NX*NZ);
   let v=0,ii=0;const flat=new Float64Array(Math.max(256,...R.tall.map(t=>t.v.length/2))*2+8),tri=[];
   const ec=typeof earcut==='function'?earcut:(f=>{const o=[];for(let k=1;k<f.length/2-1;k++)o.push(0,k,k+1);return o});
-  function emit(pts,n,base,hb,ht,top,target){ // pts: Float64Array x,z (m); base: per-vertex metres or scalar
+  function emit(pts,n,base,hb,ht,top,target,hi=null){ // hi: the highest ground under it, which carries the roof, so a stretched slope does not bury it
+    // pts: Float64Array x,z (m); base: per-vertex metres or scalar
     const v0=v;for(let k=0;k<n;k++){const bs=typeof base==='number'?base:base[k];
       V[v*4]=Math.round(pts[k*2]*2);V[v*4+1]=Math.round(pts[k*2+1]*2);V[v*4+2]=Math.round(bs*4);V[v*4+3]=Math.round(hb*4);v++}
     for(let k=0;k<n;k++){const bs=typeof base==='number'?base:base[k],tx=top?top[k*2]:pts[k*2],tz=top?top[k*2+1]:pts[k*2+1];
-      V[v*4]=Math.round(tx*2);V[v*4+1]=Math.round(tz*2);V[v*4+2]=Math.round(bs*4);V[v*4+3]=Math.round(ht*4);v++;
+      V[v*4]=Math.round(tx*2);V[v*4+1]=Math.round(tz*2);V[v*4+2]=Math.round(bs*4);V[v*4+3]=Math.round(ht*4);if(hi!=null)UP[v]=Math.round(Math.max(0,Math.min(hi-bs,ht*.7))*4);v++;
       const ci=Math.round((tx-X0)/CELL),cj=Math.round((tz-Z0)/CELL);if(ci>=0&&cj>=0&&ci<NX&&cj<NZ){const q=cj*NX+ci;ROOF[q]=Math.max(ROOF[q],bs+ht)}}
     const push=target?(...a)=>target.push(...a):(...a)=>{for(const x of a)I[ii++]=x};
     for(let k=0;k<n;k++){const k2=(k+1)%n;push(v0+k,v0+k2,v0+n+k2,v0+k,v0+n+k2,v0+n+k)}
@@ -1313,7 +1317,8 @@ async function buildCity(){
     p+=n;if(SKIP.has(b))continue;const h=bh[b]*.25,base=Math.max(0,bb[b]*.25);
     if(Math.hypot(sx/n-FB[0],sz/n-FB[1])<40&&h>10)continue; // Ferry Building's LiDAR slab: modelled below
     if(coarse&&h<9){continue}
-    emit(flat,n,base,0,h,null,null);
+    let hi=0;for(let k=0;k<n;k++)hi=Math.max(hi,land(flat[k*2],flat[k*2+1]));
+    emit(flat,n,base,0,h,null,null,hi);
     if((b&1023)===0&&performance.now()-t0>30){await new Promise(r=>setTimeout(r));t0=performance.now()}}
   bMain=ii;
   const isCoral=(cx,cz,t)=>{const g=GG_S.concat(GG_N).map(q=>toXZ(...q));if(g.some(q=>Math.hypot(q[0]-cx,q[1]-cz)<60))return 1;
@@ -1407,7 +1412,7 @@ async function buildCity(){
     // Treasure Island and Yerba Buena: what has gone up since DataSF's survey (Isle House, Star View Court, Hawkins, The Bristol...)
     for(const t of ISL.ti){const[n,cx,cz]=ring(t);if(n<3)continue;emit(flat,n,land(cx,cz),0,t.h,null,null)}}
   // Port of Oakland: the ship-to-shore cranes, where OSM maps them, booms out over the berths (booms up on every third)
-  (ISL.crn||[]).forEach(([x,z,ax,az],i)=>{const d=[ax,az],pp=[-az,ax],c=add([x,z],mul(d,-6)),P=(a,b)=>add(c,add(mul(d,a),mul(pp,b))),g=Math.max(2,land(x,z)),up=i%3===2;
+  const beN=IBE.length;(ISL.crn||[]).forEach(([x,z,ax,az],i)=>{const d=[ax,az],pp=[-az,ax],c=add([x,z],mul(d,-6)),P=(a,b)=>add(c,add(mul(d,a),mul(pp,b))),g=Math.max(2,land(x,z)),up=i%3===2;
     for(const a of[-15,15])for(const b of[-9,9])obox(P(a,b),d,1.1,1.1,g,0,46,null,null,IBE);
     for(const b of[-9,9]){obox(P(0,b),d,15,.8,g,14,16.5,null,null,IBE);obox(P(0,b),d,15,.8,g,44,46.5,null,null,IBE)}
     for(const a of[-15,15]){obox(P(a,0),d,.8,9,g,14,16.5,null,null,IBE);obox(P(a,0),d,.8,9,g,44,46.5,null,null,IBE)}
@@ -1420,10 +1425,11 @@ async function buildCity(){
   if(ISL.p39){const q=ISL.p39.pier,n=q.length/2;for(let k=0;k<n*2;k++)flat[k]=q[k];emit(flat,n,0,-1,3.2,null,IS.lk);
     for(const l of ISL.p39.docks)for(let k=0;k+3<l.length;k+=2){const a=[l[k],l[k+1]],b=[l[k+2],l[k+3]],L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L>1)obox(mid(a,b),nrm(sub(b,a)),L/2,L>40?1.4:.7,0,-.5,2,null,null,IS.lk)}
     const k0=toXZ(37.8106359,-122.41158);for(let i=0;i<3;i++)for(let j=0;j<4;j++)obox([k0[0]-9+i*9,k0[1]-12+j*8],[1,0],3.4,2.6,0,-.4,2.1,null,null,IS.lk)}
-  bMain=ii;bCoralOff=ii;for(const x of IC)I[ii++]=x;bCoral=IC.length;for(const x of IBW)I[ii++]=x;bBW=IBW.length;for(const x of IBE)I[ii++]=x;bBE=IBE.length;bCrownOff=ii;for(const x of IS)I[ii++]=x;bCrown=IS.length;bSutroOff=ii;for(const x of IS.sutro)I[ii++]=x;bSutro=IS.sutro.length;bLkOff=ii;for(const x of IS.lk)I[ii++]=x;bLk=IS.lk.length;
+  bMain=ii;bCoralOff=ii;for(const x of IC)I[ii++]=x;bCoral=IC.length;for(const x of IBW)I[ii++]=x;bBW=IBW.length;for(const x of IBE)I[ii++]=x;bBE=IBE.length;bCrn=bBE-beN;bCrownOff=ii;for(const x of IS)I[ii++]=x;bCrown=IS.length;bSutroOff=ii;for(const x of IS.sutro)I[ii++]=x;bSutro=IS.sutro.length;bLkOff=ii;for(const x of IS.lk)I[ii++]=x;bLk=IS.lk.length;
   bVao=gl.createVertexArray();gl.bindVertexArray(bVao);
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,V.subarray(0,v*4),gl.STATIC_DRAW);
   const l=gl.getAttribLocation(B.p,'a');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.SHORT,false,0,0);
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,UP.subarray(0,v),gl.STATIC_DRAW);{const u=gl.getAttribLocation(B.p,'up');gl.enableVertexAttribArray(u);gl.vertexAttribPointer(u,1,gl.SHORT,false,0,0)}
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,I.subarray(0,ii),gl.STATIC_DRAW);
   grow0=performance.now()/1000;
 }
@@ -1495,6 +1501,8 @@ function route(cs){const p=splitCs(cs),S=p&&RS.get(p[0]),r=S?.r[p[1]];if(!r)retu
   return{codes:st.map(a=>a[0]).join(' → '),cities:st.map(a=>a[1]).join(' → '),short:st.map(a=>a[0]).join('→')}}
 ridx.then(pollFlights);setInterval(pollFlights,6000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollFlights()});
 let plN=0;
+// a plane keeps its true altitude, except that near the ground it keeps its height over the stretched land, so none flies through a hill
+const aloft=(x,y,z)=>{const g=land(x,z);return Math.max(y,g*EX+Math.min(60,y-g),0)/EX};
 function stepFlights(t,dt,put,Nn,eye){
   dt=flT?Math.min(.25,t-flT):dt;flT=t;                              // real time, even when frames are slow
   let fq=0,n=0;plN=0;const kpx=2*Math.tan(FOV/2)/Hh;const k=reduce?1:1-Math.exp(-dt*2.2);
@@ -1507,23 +1515,23 @@ function stepFlights(t,dt,put,Nn,eye){
     const stale=o.gone>1||t-f.t0>(f.gnd?150:45);o.a+=((stale?0:1)-o.a)*Math.min(1,dt*1.5);
     if(stale&&o.a<.02){o.el?.remove();FL.delete(h);continue}
     if(!f.gnd&&t-o.lastTr>2){o.tr.push([o.dx,o.dy,o.dz]);if(o.tr.length>FLTR)o.tr.shift();o.lastTr=t}
-    const A=o.a,pts=o.tr.concat([[o.dx,o.dy,o.dz]]);
-    for(let i=pts.length-1;i>0&&fq+16<=flArr.length;i--){const u=(pts.length-1-i)/FLTR,al=.5*(1-u)*A;
-      flArr.set([pts[i][0],pts[i][1],pts[i][2],al,pts[i-1][0],pts[i-1][1],pts[i-1][2],al*.92],fq);fq+=8}
+    const A=o.a,pts=o.tr.concat([[o.dx,o.dy,o.dz]]);let y1=o.my=aloft(o.dx,o.dy,o.dz);
+    for(let i=pts.length-1;i>0&&fq+16<=flArr.length;i--){const u=(pts.length-1-i)/FLTR,al=.5*(1-u)*A,y0=aloft(...pts[i-1]);
+      flArr.set([pts[i][0],y1,pts[i][2],al,pts[i-1][0],y0,pts[i-1][2],al*.92],fq);fq+=8;y1=y0}
     const inT=o.dx>X0&&o.dx<X1&&o.dz>Z0&&o.dz<Z1;
-    if(!f.gnd&&fq+8<=flArr.length){const g=land(o.dx,o.dz);flArr.set([o.dx,o.dy,o.dz,.2*A,o.dx,g,o.dz,0],fq);fq+=8}
+    if(!f.gnd&&fq+8<=flArr.length){const g=land(o.dx,o.dz);flArr.set([o.dx,o.my,o.dz,.2*A,o.dx,g,o.dz,0],fq);fq+=8}
     // model: real length up close, else at least ~15 px far away growing to ~48 (9 to 16 on the ground)
-    {const ds=Math.hypot(o.dx-eye[0],o.dy*EX-eye[1],o.dz-eye[2]),L=/^(E17|E75|CRJ|E19)/.test(f.type)?32:PLEN[f.cat]||36,lz=1-sm(Math.log(2500),Math.log(26000),Math.log(ds)),px=(f.gnd?5:coarse?17:15)*(1+lz*(f.gnd?.4:2.2)),sc=Math.max(f.gnd?L:L*1.4,ds*kpx*px);   // and larger as you come closer
+    {const ds=Math.hypot(o.dx-eye[0],o.my*EX-eye[1],o.dz-eye[2]),L=/^(E17|E75|CRJ|E19)/.test(f.type)?32:PLEN[f.cat]||36,lz=1-sm(Math.log(2500),Math.log(26000),Math.log(ds)),px=(f.gnd?5:coarse?17:15)*(1+lz*(f.gnd?.4:2.2)),sc=Math.max(f.gnd?L:L*1.4,ds*kpx*px);   // and larger as you come closer
      const v=Math.hypot(o.vx,o.vz),pi=f.gnd?0:Math.max(-.35,Math.min(.35,Math.atan2(o.vy,Math.max(v,40)))),ke=Math.min(1,dt*1.6);
      {const mx=(f.gnd?40:7)*Math.PI/180*dt,dh=angd(pr[6]-o.hd)*Math.min(1,dt*1.8);o.hd+=Math.abs(angd(pr[6]-o.hd))>1.2?angd(pr[6]-o.hd):Math.max(-mx,Math.min(mx,dh))}   // along its course, never swinging faster than an airliner turns
      o.pi+=(pi-o.pi)*ke;o.ro+=((f.bank||0)-o.ro)*ke;
-     o.dy=Math.max(o.dy,land(o.dx,o.dz)+(.078*sc+.4)/EX);   // on its wheels: the engines hang .072 of a length below the middle
-     if(plN<FLMAX){plI.set([o.dx,o.dy,o.dz,sc,o.hd,o.pi,o.ro,A],plN*8);plN++}}
+     o.my=Math.max(o.my,land(o.dx,o.dz)+(.078*sc+.4)/EX);   // on its wheels: the engines hang .072 of a length below the middle
+     if(plN<FLMAX){plI.set([o.dx,o.my,o.dz,sc,o.hd,o.pi,o.ro,A],plN*8);plN++}}
     if(f.gnd){n++;continue}
-    if(Nn>.05)put(o.dx,o.dy,o.dz,-3.2,1,.93,.72,.55*A*Nn);
+    if(Nn>.05)put(o.dx,o.my,o.dz,-3.2,1,.93,.72,.55*A*Nn);
     // night: a red beacon on the fuselage and a white strobe, at real-ish rates
     const ph=(t+(h.charCodeAt(0)+h.charCodeAt(5))*.13)%1.3;
-    if(Nn>.05&&!reduce)ph<.08?put(o.dx,o.dy,o.dz,-10,1,1,1,.95*A*Nn):(ph>.6&&ph<.75)&&put(o.dx,o.dy,o.dz,-8,1,.12,.08,.9*A*Nn);
+    if(Nn>.05&&!reduce)ph<.08?put(o.dx,o.my,o.dz,-10,1,1,1,.95*A*Nn):(ph>.6&&ph<.75)&&put(o.dx,o.my,o.dz,-8,1,.12,.08,.9*A*Nn);
     n++}
   return fq}
 // which way a plane that does not say is pointing: along the nearest stand (nose in), else along the taxiway under it
@@ -1563,7 +1571,7 @@ function frame(now){
   const mob=asp<.85,hd=(camS.hd+(free?0:azOff+cs.x*3+(reduce?0:Math.sin(t*.07)*1.5)))*Math.PI/180,pt=Math.max(5,Math.min(88.5,camS.pt-(free?0:cs.y*2)))*Math.PI/180;
   const fwd=[Math.sin(hd)*Math.cos(pt),-Math.sin(pt),-Math.cos(hd)*Math.cos(pt)];
   const tgt=[camS.tx,camS.ty*EX,camS.tz];let eye=[tgt[0]-fwd[0]*camS.d,tgt[1]-fwd[1]*camS.d,tgt[2]-fwd[2]*camS.d];
-  eye[1]=Math.max(eye[1],free?surf(eye[0],eye[2])*EX+18:land(eye[0],eye[2])*EX+60);   // exploring: stay above the roofs, not just the ground
+  eye[1]=Math.max(eye[1],free?surf(eye[0],eye[2])+18:land(eye[0],eye[2])*EX+60);   // exploring: stay above the roofs, not just the ground
   cur={d:camS.d};
   // view basis
   let zA=[-fwd[0],-fwd[1],-fwd[2]];const up=Math.abs(fwd[1])>.995?[Math.sin(hd),0,-Math.cos(hd)]:[0,1,0];
@@ -1577,7 +1585,7 @@ function frame(now){
     const dir=[-zA[0]+xA[0]*nx+yA[0]*ny,-zA[1]+xA[1]*nx+yA[1]*ny,-zA[2]+xA[2]*nx+yA[2]*ny];l=Math.hypot(...dir);for(let i=0;i<3;i++)dir[i]/=l;
     let s=10,prev=0,found=false,tmax=camS.d*3+20000;
     for(let it=0;it<1800&&s<tmax;it++){const px=eye[0]+dir[0]*s,py=eye[1]+dir[1]*s,pz=eye[2]+dir[2]*s;
-      if(px>bnd[0]&&px<bnd[2]&&pz>bnd[1]&&pz<bnd[3]&&py<surf(px,pz)*EX){let a=prev,b=s;for(let q=0;q<8;q++){const m=(a+b)/2;const mx=eye[0]+dir[0]*m,my=eye[1]+dir[1]*m,mz=eye[2]+dir[2]*m;if(my<surf(mx,mz)*EX)b=m;else a=m}
+      if(px>bnd[0]&&px<bnd[2]&&pz>bnd[1]&&pz<bnd[3]&&py<surf(px,pz)){let a=prev,b=s;for(let q=0;q<8;q++){const m=(a+b)/2;const mx=eye[0]+dir[0]*m,my=eye[1]+dir[1]*m,mz=eye[2]+dir[2]*m;if(my<surf(mx,mz))b=m;else a=m}
         hit=[eye[0]+dir[0]*b,eye[2]+dir[2]*b];found=true;break}
       prev=s;s+=Math.max(6,s*.006)}
     pres+=((found?1:0)-pres)*.12;
@@ -1587,7 +1595,7 @@ function frame(now){
     else if(hv){cv.style.cursor=free?'pointer':'';rl.innerHTML=transitInfo(hv);ring.style.opacity=1;ring.style.transform=`translate(${hv.sx}px,${hv.sy}px)`}
     else if(hp){if(free)cv.style.cursor='pointer';const f=hp.fix,rt=route(f.cs);rl.innerHTML=`<b>${esc(f.cs)}</b>${f.type?` · ${esc(f.type)}`:''}<br>${rt?`<b>${esc(rt.codes)}</b><br><small>${esc(rt.cities)}</small><br>`:''}${f.desc?esc(f.desc)+'<br>':''}${f.op?esc(f.op)+'<br>':''}${f.gnd?'on the ground':f.ft.toLocaleString('en-US')+' ft'} · ${f.kt} kt${f.reg&&f.reg!==f.cs?' · '+esc(f.reg):''}`;
       ring.style.opacity=1;ring.style.transform=`translate(${hp.sx}px,${hp.sy}px)`}
-    else if(found&&!coarse){const[la,lo]=toLL(...hit),g=elevA(...hit),r=surf(...hit)-Math.max(0,g);
+    else if(found&&!coarse){const[la,lo]=toLL(...hit),g=elevA(...hit),r=roofA(...hit)-Math.max(0,g);
       const wv=waterAt(...hit);
       rl.innerHTML=`${la.toFixed(4)}° N · ${(-lo).toFixed(4)}° W<br>${g<Math.min(wv||0,0)?'depth '+Math.round(-g)+' m':'elev '+Math.round(g)+' m'}${r>2?' · roof +'+Math.round(r)+' m':''}${g<Math.min(wv||0,0)&&wv!=null?`<br>tide ${wv>=0?'+':''}${wv.toFixed(2)} m on mean sea level`:''}${quakeAt(...hit)}`;
       ring.style.opacity=1;ring.style.transform=`translate(${ms.sx}px,${ms.sy}px)`}else ring.style.opacity=0;
@@ -1620,21 +1628,21 @@ function frame(now){
       gl.uniform2f(B.U.org,T.x,T.z);gl.drawElements(gl.TRIANGLES,Math.hypot(ds,eye[1])>(coarse?6000:15000)?T.big:T.n,gl.UNSIGNED_INT,T.s*4)}
     gl.uniform2f(B.U.org,0,0);gl.uniform1f(B.U.xs,2);
   }
-  if(fbVao){gl.useProgram(B.p);setC(B.U);gl.uniform1f(B.U.xs,2);gl.uniform1f(B.U.grow,9);gl.uniform2f(B.U.go,...GO);gl.bindVertexArray(fbVao);gl.uniform1f(B.U.coral,1);for(const[n,o,c]of fbR){if(!n)continue;gl.uniform4f(B.U.bcol,...c);gl.drawElements(gl.TRIANGLES,n,gl.UNSIGNED_INT,o*4)}gl.uniform1f(B.U.coral,0)}
+  if(fbVao){gl.useProgram(B.p);setC(B.U);gl.uniform1f(B.U.xs,2);gl.uniform1f(B.U.grow,9);gl.uniform2f(B.U.go,...GO);gl.bindVertexArray(fbVao);gl.uniform1f(B.U.rig,1);gl.uniform1f(B.U.coral,1);for(const[n,o,c]of fbR){if(!n)continue;gl.uniform4f(B.U.bcol,...c);gl.drawElements(gl.TRIANGLES,n,gl.UNSIGNED_INT,o*4)}gl.uniform1f(B.U.coral,0);gl.uniform1f(B.U.rig,0)}
   if(bVao){gl.useProgram(B.p);setC(B.U);gl.uniform1f(B.U.xs,.5);gl.uniform1f(B.U.grow,reduce?9:t-grow0);gl.uniform2f(B.U.go,...GO);gl.bindVertexArray(bVao);
     gl.uniform1f(B.U.coral,0);gl.drawElements(gl.TRIANGLES,bMain,gl.UNSIGNED_INT,0);
-    gl.uniform1f(B.U.coral,1);for(const[n,o,c]of[[bCoral,bCoralOff,BC[0]],[bBW,bCoralOff+bCoral,BC[1]],[bBE,bCoralOff+bCoral+bBW,BC[2]]]){gl.uniform4f(B.U.bcol,...c);gl.drawElements(gl.TRIANGLES,n,gl.UNSIGNED_INT,o*4)}
-    gl.uniform1f(B.U.coral,2);gl.drawElements(gl.TRIANGLES,bCrown,gl.UNSIGNED_INT,bCrownOff*4);
+    gl.uniform1f(B.U.coral,1);for(const[n,o,c,rg=1]of[[bCoral,bCoralOff,BC[0]],[bBW,bCoralOff+bCoral,BC[1]],[bBE-bCrn,bCoralOff+bCoral+bBW,BC[2]],[bCrn,bCoralOff+bCoral+bBW+bBE-bCrn,BC[2],0]]){gl.uniform1f(B.U.rig,rg);gl.uniform4f(B.U.bcol,...c);gl.drawElements(gl.TRIANGLES,n,gl.UNSIGNED_INT,o*4)}
+    gl.uniform1f(B.U.rig,0);gl.uniform1f(B.U.coral,2);gl.drawElements(gl.TRIANGLES,bCrown,gl.UNSIGNED_INT,bCrownOff*4);
     gl.uniform1f(B.U.coral,3);gl.drawElements(gl.TRIANGLES,bSutro,gl.UNSIGNED_INT,bSutroOff*4);
     gl.uniform1f(B.U.coral,4);gl.drawElements(gl.TRIANGLES,bLk,gl.UNSIGNED_INT,bLkOff*4)}
   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
   gl.useProgram(LN.p);setC(LN.U);gl.bindVertexArray(lVao);gl.uniform1f(LN.U.lift,0);gl.uniform1f(LN.U.ef,1);
   gl.uniform3f(LN.U.col,.95+.05*Nn,.99-.24*Nn,.98-.54*Nn);gl.uniform1f(LN.U.am,1+.9*Nn);if(!stVao)gl.drawArrays(gl.LINES,0,roadCount);
   // bridge decks and cables leave no depth behind, so they are drawn after the ships and trains: what is behind a cable stays behind it
-  const drawBridges=()=>{gl.useProgram(LN.p);setC(LN.U);gl.bindVertexArray(lVao);gl.uniform1f(LN.U.lift,0);gl.uniform1f(LN.U.ef,1);gl.uniform1f(LN.U.fd,0);
+  const drawBridges=()=>{gl.useProgram(LN.p);setC(LN.U);gl.uniform1f(LN.U.EX,1);gl.bindVertexArray(lVao);gl.uniform1f(LN.U.lift,0);gl.uniform1f(LN.U.ef,1);gl.uniform1f(LN.U.fd,0);
   gl.uniform1f(LN.U.am,1+.3*Nn);for(const[i0,i1,c,b]of[[0,bvGG,[1,.42,.29],0],[bvGG,bvW,[.8,.84,.87],1],[bvW,bridgeCount,[.96,.97,.96],0]]){gl.uniform3f(LN.U.col,...c);gl.uniform1f(LN.U.bl,b);gl.drawArrays(gl.LINES,roadCount+i0,i1-i0)}gl.uniform1f(LN.U.bl,0);
   if(fbLVao){gl.bindVertexArray(fbLVao);gl.uniform1f(LN.U.ef,1);for(const[i0,n,c]of fbLR){if(!n)continue;gl.uniform3f(LN.U.col,...c);gl.drawArrays(gl.LINES,i0,n)}gl.uniform1f(LN.U.ef,1);gl.bindVertexArray(lVao)}
-  };
+  gl.uniform1f(LN.U.EX,EX)};
   if(stVao){gl.bindVertexArray(stVao);gl.uniform3f(LN.U.col,.95+.05*Nn,.99-.24*Nn,.98-.54*Nn);for(const[r,i0,n]of stR){if(!n)continue;gl.uniform1f(LN.U.fd,r===3?22000:r===2?60000:0);
       gl.uniform1f(LN.U.am,(r<2?1+.9*Nn:1+.6*Nn));gl.drawElements(gl.LINE_STRIP,n,gl.UNSIGNED_INT,i0*4)}gl.uniform1f(LN.U.fd,0)}
   else if(rlVao){gl.bindVertexArray(rlVao);gl.uniform3f(LN.U.col,.95+.05*Nn,.99-.24*Nn,.98-.54*Nn);gl.uniform1f(LN.U.am,1+.9*Nn);gl.drawArrays(gl.LINES,0,rlN)}
@@ -1643,13 +1651,13 @@ function frame(now){
   const mv=reduce?0:dt;let q=0;const fx=fwd[0],fz=fwd[2];
   const put=(x,y,z,sz,r,g,b,a)=>{pArr.set([x,y,z,sz,r,g,b,a],q*8);q++};
   for(const c of CARS){c.s+=c.d*c.v*mv;if(c.s<0||c.s>c.l.len){const l=pickLane();c.l=l;c.s=c.d>0?0:l.len}
-    const[x,y,z]=lanePos(c.l,c.s),[x2,,z2]=lanePos(c.l,c.s+c.d*8),toward=(x2-x)*fx+(z2-z)*fz<0;
+    const[x,y0,z]=lanePos(c.l,c.s),y=c.l.y?y0/EX:y0,[x2,,z2]=lanePos(c.l,c.s+c.d*8),toward=(x2-x)*fx+(z2-z)*fz<0;
     if(Nn>.05)toward?put(x,y,z,2.4,1,.9,.72,.85*Nn):put(x,y,z,2.2,1,.22,.14,.75*Nn);else put(x,y,z,1.7,.95,.99,.98,.4)}
   let wq=0;for(const bt of BOATS){bt.s+=bt.d*bt.v*mv;if(bt.s<0){bt.s=0;bt.d=1}if(bt.s>bt.l.len){bt.s=bt.l.len;bt.d=-1}
     if(liveF)continue;
     for(let k=0;k<WK;k++){const a=lanePos(bt.l,bt.s-bt.d*k*22),b=lanePos(bt.l,bt.s-bt.d*(k+1)*22),al=.55*(1-k/WK);wArr.set([a[0],1,a[2],al,b[0],1,b[2],al*.8],wq);wq+=8}}
-  for(const L of AVL){const bl=(t*.75+L.i*.37)%1<.5?1:.15;put(L.x,L.y,L.z,3.4,1,.16,.1,(.25+.75*Nn)*bl*(reduce?1:1))}
-  for(const L of LH){const ph=(t/5)%1,fl=reduce?1:Math.exp(-Math.pow((ph-.1)/.035,2));put(L.x,L.y,L.z,3+6*fl,1,.96,.85,(.3+.7*Nn)*(.2+.8*fl))}
+  for(const L of AVL){const bl=(t*.75+L.i*.37)%1<.5?1:.15;put(L.x,L.g+L.h/EX,L.z,3.4,1,.16,.1,(.25+.75*Nn)*bl*(reduce?1:1))}
+  for(const L of LH){const ph=(t/5)%1,fl=reduce?1:Math.exp(-Math.pow((ph-.1)/.035,2));put(L.x,L.g+L.h/EX,L.z,3+6*fl,1,.96,.85,(.3+.7*Nn)*(.2+.8*fl))}
   const flq=stepFlights(t,dt,put,Nn,eye);stepEvents(t,put,Nn,eye,()=>NP-q);stepTransit(t,dt,eye,PV,W,Hh);stepBoats(t,dt,eye,PV,W,Hh);stepTaco(eye);
   wq=boatWakes(ferryWakes(wq));
   if(tvN){gl.depthMask(true);gl.useProgram(VH.p);setC(VH.U);gl.bindVertexArray(vhVao);gl.bindBuffer(gl.ARRAY_BUFFER,vhBuf);
@@ -1678,14 +1686,14 @@ function frame(now){
   gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
   const LW=live,ws=LW?Math.max(1.5,SW.ws)/5:1,dTop=LW?SW.top:210,fk=LW?SW.k:1-SW.k;
   FOG.forEach((f,i)=>{f.ph+=mv*ws*(f.g?22:55)/(f.g?5900:11100);if(f.ph>1){f.ph-=1;f.lat=rnd()*2-1;f.alt=rnd()}
-    let[x,z,y,a]=fogPos(f);const g=land(x,z);if(LW)y=SW.base*.5+f.alt*(SW.top-SW.base*.5);y=Math.max(y,g+18);a*=1-sm(dTop-100,dTop,g);
+    let[x,z,y,a]=fogPos(f);const g=land(x,z);if(LW)y=SW.base*.5+f.alt*(SW.top-SW.base*.5);y=Math.max(y/EX,g+18/EX);a*=1-sm(dTop-100,dTop,g*EX);
     fArr.set([x,y,z,f.sz,a*.11*(.3+.7*sm(700,7000,camS.d))*fk*(LW?Math.min(1,fogAt(x,z)*1.3):dens),f.sd,g],i*7)});
   gl.useProgram(FG.p);setC(FG.U);gl.uniform3f(FG.U.cR,...xA);gl.uniform3f(FG.U.cU,...yA);
   const fcol=[.93,.97,.97].map((v,k)=>{const w=v+([1,.87,.78][k]-v)*sky.warm;return (w+([.4,.47,.56][k]-w)*sky.night)*(1-.18*cov)});
   gl.uniform3f(FG.U.fcol,...fcol);
   gl.bindVertexArray(fVao);gl.bindBuffer(gl.ARRAY_BUFFER,fBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,fArr);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,FOG.length);
   if(SW.k>.004&&ffOk){gl.useProgram(SH.p);setC(SH.U);gl.uniform4f(SH.U.rb,...RB);gl.uniform3f(SH.U.fcol,...fcol);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,ftex);gl.uniform1i(SH.U.ft,0);
-    gl.bindVertexArray(shVao);for(let k=0;k<4;k++){gl.uniform1f(SH.U.hy,SW.base+(SW.top-SW.base)*k/3);gl.uniform1f(SH.U.lay,k/3);gl.uniform1f(SH.U.la,SW.k*SW.k*(3-2*SW.k)*.42*(.22+.78*sm(700,7000,camS.d)));gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}}
+    gl.bindVertexArray(shVao);for(let k=0;k<4;k++){gl.uniform1f(SH.U.hy,(SW.base+(SW.top-SW.base)*k/3)/EX);gl.uniform1f(SH.U.lay,k/3);gl.uniform1f(SH.U.la,SW.k*SW.k*(3-2*SW.k)*.42*(.22+.78*sm(700,7000,camS.d)));gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}}
   if(rain>.02){const B=camS.d*.7,Hr=camS.d*.45,len=Hr*.05,sp=t*(.9+rain*.4),g0=land(camS.tx,camS.tz),sx=SW.wu*.03*len,sz=SW.wv*.03*len;
     for(let k=0;k<RNN;k++){const r=RNS[k],y=g0+((r[1]-sp*r[3])%1+1)%1*Hr,x=camS.tx+(r[0]-.5)*2*B,z=camS.tz+(r[2]-.5)*2*B,al=.2*rain*r[3];
       rnA.set([x,y,z,al,x+sx,y-len,z+sz,0],k*8)}
@@ -1697,22 +1705,22 @@ function frame(now){
   const occ=now-lastOcc>120;if(occ)lastOcc=now;const sec=free?null:secs[Math.max(0,on)]?.id,D=camS.d,PQ=[];
   if(frame.fw!==document.fonts?.status){frame.fw=document.fonts?.status;for(const L of LM)L.w=0;for(const o of FL.values())o.lt=''}  // re-measure once the web fonts land
   const proj=(x,y,z)=>{const w=PV[3]*x+PV[7]*y+PV[11]*z+PV[15];if(w<=0)return null;return[((PV[0]*x+PV[4]*y+PV[8]*z+PV[12])/w*.5+.5)*W,(-(PV[1]*x+PV[5]*y+PV[9]*z+PV[13])/w*.5+.5)*Hh]};
-  for(const L of LM){const y=((L.area?L.g+20:L.g+(L.h||0)+6))*EX,p=proj(L.x,y,L.z);let vis=!!p&&(bVao||L.area);
+  for(const L of LM){const y=L.g*EX+(L.area?20:(L.hm||0)+6),p=proj(L.x,y,L.z);let vis=!!p&&(bVao||L.area);
     if(vis&&(p[0]<-80||p[0]>W+80||p[1]<-40||p[1]>Hh+40))vis=false;
     if(L.r&&vis&&Math.hypot(L.x-eye[0],L.z-eye[2])>L.r)vis=false;
     if(L.t>1&&!L.area&&!L.r&&D>9000)vis=false;                // minor places only up close
     if(L.area&&(L.t>1?D<4500||D>16000:D<2500))vis=false;      // minor areas at mid range, big areas once off the ground
     if(L.off&&!free&&(L.r||sec!=='contact'))vis=false;
-    if(vis&&occ&&!L.area){let blocked=0;for(let q=1;q<24;q++){const u=q/24,px=eye[0]+(L.x-eye[0])*u,py=eye[1]+(y-eye[1])*u,pz=eye[2]+(L.z-eye[2])*u;if(px>X0&&px<X1&&pz>Z0&&pz<Z1&&surf(px,pz)*EX>py+8){blocked=1;break}}L.occ=blocked}
+    if(vis&&occ&&!L.area){let blocked=0;for(let q=1;q<24;q++){const u=q/24,px=eye[0]+(L.x-eye[0])*u,py=eye[1]+(y-eye[1])*u,pz=eye[2]+(L.z-eye[2])*u;if(px>X0&&px<X1&&pz>Z0&&pz<Z1&&surf(px,pz)>py+8){blocked=1;break}}L.occ=blocked}
     if(L.occ&&!L.area)vis=false;
     const hot=L.hot===sec;if(hot!==L.h_){L.el.classList.toggle('hot',hot);L.h_=hot}
     L.want=0;if(vis){if(!L.w){const sp=L.el.querySelector('span');L.w=sp.offsetWidth;L.h=sp.offsetHeight}
       if(L.w)PQ.push({L,x:p[0],y:p[1],pr:(hot?100:0)+(L.area?(L.t>1?20:42):(L.t>1?30:50))+(L.vis?8:0)})}}
   const lvl=D>20000?0:D>9000?1:2;   // plane label detail: callsign / + route / + altitude
-  for(const o of FL.values()){o.vis=0;o.want=0;const p=proj(o.dx,o.dy*EX,o.dz);if(!p||p[0]<0||p[0]>W||p[1]<0||p[1]>Hh)continue;
+  for(const o of FL.values()){o.vis=0;o.want=0;const p=proj(o.dx,o.my*EX,o.dz);if(!p||p[0]<0||p[0]>W||p[1]<0||p[1]>Hh)continue;
     o.sx=p[0];o.sy=p[1];o.vis=1;if(o.fix.gnd||o.a<.3||fol&&fol.p&&FL.get(fol.p)===o)continue;   // the card names the one being followed
 
-    const ds=Math.hypot(o.dx-eye[0],o.dy*EX-eye[1],o.dz-eye[2]);PQ.push({o,x:p[0],y:p[1],pr:60-Math.min(25,ds/D*6)+(o.lv?8:0)})}
+    const ds=Math.hypot(o.dx-eye[0],o.my*EX-eye[1],o.dz-eye[2]);PQ.push({o,x:p[0],y:p[1],pr:60-Math.min(25,ds/D*6)+(o.lv?8:0)})}
   PQ.sort((a,b)=>b.pr-a.pr);
   const placed=[],cap=coarse?5:lvl?12:8;let nP=0;
   let under=false;if(!free){const h=hudEl.getBoundingClientRect();for(const c of cols){const b=c.getBoundingClientRect();if(b.bottom>0&&b.top<Hh)placed.push([b.left,b.top,b.right,b.bottom]);if(b.bottom>h.top&&b.top<h.bottom)under=true}}
