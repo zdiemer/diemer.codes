@@ -27,9 +27,13 @@ overpass runways.json '[out:json][timeout:90];(way["aeroway"="runway"](37.59,-12
 # flight routes by callsign (python routes.py standing-data <repo>/public/topo/routes)
 git clone -q --depth 1 --filter=blob:none --sparse https://github.com/vradarserver/standing-data.git
 git -C standing-data sparse-checkout set routes/schema-01 airports/schema-01
-# the rest of the Bay Area (python fetch_tiles11.py && python region.py tiles11 rroads.json rbldg.json region.json)
+# the rest of the Bay Area (fetch_tiles11.py, overture.py, then region.py: see README.md)
 overpass rroads.json '[out:json][timeout:240];way["highway"~"^(motorway|trunk|primary)$"](37.22,-122.80,38.14,-121.72);out geom tags;'
-overpass rbldg.json '[out:json][timeout:240];(way["building"]["height"](37.22,-122.80,38.14,-121.72);way["building"]["building:levels"~"^([6-9]|[1-9][0-9])$"](37.22,-122.80,38.14,-121.72););out geom tags;'
+overpass coastR.json '[out:json][timeout:240];way["natural"="coastline"](37.15,-122.90,38.20,-121.60);out geom;'
+overpass waterR.json '[out:json][timeout:240];(way["natural"="water"](if:length()>900)(37.22,-122.80,38.14,-121.72);relation["natural"="water"](37.22,-122.80,38.14,-121.72);way["landuse"="salt_pond"](37.22,-122.80,38.14,-121.72););out geom;'
+overpass aeroR.json '[out:json][timeout:240];way["aeroway"~"^(taxiway|taxilane|runway|apron|parking_position)$"](37.22,-122.80,38.14,-121.72);out geom;'
+overpass farbr.json '[out:json][timeout:60];way["highway"="motorway"]["bridge"]["name"~"^(Carquinez|Benicia-Martinez) Bridge$"](37.22,-122.80,38.14,-121.72);out geom;way["bridge"]["name"="Dumbarton Bridge"]["highway"](37.22,-122.80,38.14,-121.72);out geom;'
+overpass cranes.json '[out:json][timeout:60];(node["man_made"="crane"](37.77,-122.36,37.83,-122.27);way["man_made"="pier"](37.8075,-122.4125,37.8125,-122.4075););out geom;'
 # rail and ferry lines (python transit.py rtransit.json bart/ transit.json); `out geom` without `tags`, or members are dropped
 overpass rtransit.json '[out:json][timeout:240];relation["type"="route"]["route"~"^(subway|light_rail|train|tram|ferry|monorail)$"](37.22,-122.80,38.14,-121.72);out geom;'
 mkdir -p bart && curl -sL -m 120 -o bart.zip https://www.bart.gov/dev/schedules/google_transit.zip && unzip -qo bart.zip -d bart

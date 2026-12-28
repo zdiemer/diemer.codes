@@ -14,7 +14,10 @@ and fast. Regenerate it only when the sources change.
 | Live: BART trains (`/bart.pb`, keyless) and other agencies' vehicles (`/transit.pb`, needs `transit.key511`) | BART GTFS-realtime; 511.org open data |
 | Every street, motorway to residential, city and region (`streets.gz`, `streets.py`) | © OpenStreetMap contributors |
 | Alcatraz (federal land, not in DataSF), Treasure Island's new towers, the Bay Bridge east-span decks, the Richmond–San Rafael and San Mateo bridge lines (`islands.json`, `islands.py`) | © OpenStreetMap contributors via Overpass |
-| Rest of the Bay Area (`region.json`, `region.py`): 120 m terrain + bathymetry, buildings ≥ 8 m | Terrarium z11 (`fetch_tiles11.py`); © OpenStreetMap contributors |
+| Rest of the Bay Area (`region.json`, `region.py`): 120 m terrain + bathymetry with OSM's shoreline and ponds; every airfield's runways, taxiways and stands | Terrarium z11 (`fetch_tiles11.py`); © OpenStreetMap contributors |
+| ~240k buildings outside the city, 8 m or taller or 350 m² and up (`region-bld.gz`, `region.py`) | [Overture Maps](https://overturemaps.org) buildings (`overture.py`): OpenStreetMap, Microsoft, Esri Community Maps |
+| Oakland's port cranes, Pier 39's deck and docks, the Dumbarton, Carquinez and Benicia bridge lines (added to `islands.json` by `extras.py`) | © OpenStreetMap contributors via Overpass |
+| Live ships (not stored; nginx proxies `/boats.json`) | [Open Waters AIS](https://openwaters.io/ais/), with AISHub: credit on the map, no passing on of the raw data. AIS-catcher's `ships.json` works in its place |
 | Flight routes by callsign, one file per airline, Americas + Pacific rim (`routes/`, `routes.py`) | [Virtual Radar Server standing data](https://github.com/vradarserver/standing-data) (CC0, crowd-sourced) |
 | Live aircraft (not stored; nginx proxies `/flights.json`) | [adsb.fi](https://adsb.fi) open data, personal non-commercial use |
 
@@ -31,6 +34,10 @@ cp <repo>/tools/topo/*.py . && ./venv/bin/python fetch_tiles.py && ./venv/bin/py
 cp sfdata2.json <repo>/public/topo/sfdata.json
 # islands.py's Overpass queries are in its docstring; rerun it after sfdata.json changes (it names DataSF indices)
 python3 <repo>/tools/topo/islands.py alcatraz.json baybridge.json ti.json <repo>/public/topo/sfdata.json far.json > <repo>/public/topo/islands.json
+python3 <repo>/tools/topo/extras.py . <repo>/public/topo/islands.json    # after islands.py: cranes, Pier 39, three more bridges
+# beyond the city (the queries are in fetch.sh): DuckDB reads Overture's files straight from S3, about a minute
+uv run --with duckdb python <repo>/tools/topo/overture.py ov.db
+uv run --with duckdb,shapely,numpy,scipy,pillow python <repo>/tools/topo/region.py tiles11 ov.db coastR.json waterR.json aeroR.json <repo>/public/topo/region.json <repo>/public/topo/region-bld.gz
 # transit routes: relation[type=route][route~"^(bus|trolleybus|light_rail|tram|train|ferry)$"](37.22,-122.80,38.14,-121.72);out geom;
 ./venv/bin/python <repo>/tools/topo/busroutes.py routes.json <repo>/public/topo/lines.json
 ./venv/bin/python <repo>/tools/topo/og.py <repo>/public/topo/sfdata.json <repo>/public/og.png Sora.ttf
