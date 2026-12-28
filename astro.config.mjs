@@ -21,6 +21,11 @@ export default defineConfig({
       },
       // the two live numbers in "About"
       '/counts/games.json': { target: 'https://games.diemer.codes', changeOrigin: true, rewrite: () => '/api/counts' },
+      // events: the same upstreams nginx.conf names
+      '/quakes.json': { target: 'https://earthquake.usgs.gov', changeOrigin: true, rewrite: () => '/fdsnws/event/1/query?format=geojson&latitude=37.77&longitude=-122.35&maxradiuskm=75&minmagnitude=1&limit=300&orderby=time' },
+      '/wx/alerts.json': { target: 'https://api.weather.gov', changeOrigin: true, headers: { 'User-Agent': 'topo-weather-map/1.0' }, rewrite: () => '/alerts/active?point=37.77,-122.44' },
+      '/wx/air.json': { target: 'https://air-quality-api.open-meteo.com', changeOrigin: true, rewrite: () => '/v1/air-quality?latitude=37.77,37.8,37.45,37.97,37.34&longitude=-122.44,-122.27,-122.16,-122.52,-121.89&current=us_aqi' },
+      '/giants': { target: 'https://statsapi.mlb.com', changeOrigin: true, rewrite: (p) => `/api/v1/schedule?sportId=1&teamId=137&date=${p.slice(8, 18)}&hydrate=team,linescore,scoringplays` },
       '/counts/repos.json': { target: 'https://api.github.com', changeOrigin: true, rewrite: () => '/users/zdiemer' },
       }, live
         ? Object.fromEntries(['/flights.json', '/bart.pb', '/transit.pb', '/wx', '/water'].map((p) => [p, live]))

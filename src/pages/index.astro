@@ -142,7 +142,7 @@ const jsonLd = {
       >hdg <b id="hdg">000°</b></span
     ><span>time <b id="clock">15:30</b></span><button id="tm" type="button" aria-pressed="true"
       title="Live: the real time and weather. Tour: a scripted flight from afternoon into night">live</button
-    ><span>sky <b id="sky">…</b></span><span>tide <b id="tide">…</b></span><span>aloft <b id="air">…</b></span><span>transit <b id="trn">…</b></span><span>boats <b id="bts">…</b></span><button id="ex" type="button" title="Toggle vertical exaggeration"
+    ><a id="alert" href="https://forecast.weather.gov/MapClick.php?lat=37.77&lon=-122.44" hidden></a><span>sky <b id="sky">…</b></span><span>air <b id="aqi">…</b></span><span>tide <b id="tide">…</b></span><span>aloft <b id="air">…</b></span><span>transit <b id="trn">…</b></span><span>boats <b id="bts">…</b></span><button id="ex" type="button" title="Toggle vertical exaggeration"
       >vertical ×1.5</button
     >
   </div>
@@ -211,6 +211,7 @@ section{min-height:100svh;display:flex;align-items:center;padding-block:100px}
 .hud b{color:var(--ink);font-weight:500}
 .hud button{font:inherit;color:var(--ink);background:rgba(var(--sc),.7);border:1px solid var(--line);border-radius:99px;padding:7px 12px;cursor:pointer}
 .hud button:hover{border-color:var(--acc)}
+.hud a{color:var(--acc);text-underline-offset:3px;white-space:nowrap}
 #ring{position:fixed;z-index:4;left:0;top:0;width:36px;height:36px;margin:-18px 0 0 -18px;border:2px solid var(--acc);border-radius:50%;pointer-events:none;opacity:0;transition:opacity .2s}
 #ring span{position:absolute;left:46px;top:6px;white-space:nowrap;font:500 12px/1.45 "JetBrains Mono",monospace;color:var(--ink);background:rgba(var(--sc),.85);padding:5px 8px}
 #labels{position:fixed;inset:0;z-index:2;pointer-events:none;overflow:hidden}
@@ -237,7 +238,7 @@ section{min-height:100svh;display:flex;align-items:center;padding-block:100px}
     background:rgba(var(--sc),.74);padding:7px 10px;border-radius:12px;transition:opacity .3s}   /* phones: under the nav, beside the explore button */
   body:not(.explore):not(.atop) .hud{opacity:0;pointer-events:none}   /* over the hero and the full-screen map; out of the way of the sections */
   .hud>span:nth-child(-n+3),.hud #ex{display:none}
-  .hud>span{white-space:nowrap}
+  .hud>span{white-space:nowrap}.hud a{white-space:normal}
   .hud button{padding:4px 9px}
   .legend li{grid-template-columns:22px minmax(0,1fr)}.legend li span{grid-column:2}
   .lm.minor{display:none}

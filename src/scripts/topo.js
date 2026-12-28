@@ -1,6 +1,7 @@
 // Topographic San Francisco: a WebGL2 flight over real terrain, bathymetry and ~165k LiDAR-height buildings,
 // driven by scroll. Data comes from /topo/sfdata.json (built by tools/topo); no rendering library, just earcut for roofs.
 // Sections in <main> are the waypoints, in order; SHOT below holds one camera per section.
+import {FORCE,holiday,fireworks,fetchQuakes,quakeText,fetchGame,fetchAlerts,fetchAir} from './events.js';
 import earcut from 'earcut';
 import {makeOcean,makeNoise,PATCH} from './ocean.js';
 
@@ -137,12 +138,12 @@ void main(){
 
 // buildings: Int16 x4 = x*2, z*2, base*4, height*4 (0 on the bottom ring)
 const B=prog(`#version 300 es
-in vec4 a;uniform mat4 PV;uniform float EX,grow;uniform vec2 go;out vec3 wp;out float hy;out float hb;
+in vec4 a;uniform mat4 PV;uniform float EX,grow;uniform vec2 go;out vec3 wp;out float hy;out float hb;flat out float ht;
 uniform float xs;uniform vec2 org;
 void main(){vec2 xz=org+a.xy*xs;float d=floor(distance(xz,go)/160.)*160.;float g=clamp(grow*1.4-d/7000.,0.,1.);g=g*g*(3.-2.*g);
-  float y=(a.z+a.w*g)*.25;hy=y;hb=a.w*g*.25;wp=vec3(xz.x,y*EX,xz.y);gl_Position=PV*vec4(wp,1.);}`,
+  float y=(a.z+a.w*g)*.25;hy=y;hb=a.w*g*.25;ht=hb;wp=vec3(xz.x,y*EX,xz.y);gl_Position=PV*vec4(wp,1.);}`,
 `#version 300 es
-precision highp float;in vec3 wp;in float hy;in float hb;out vec4 o;uniform float coral;uniform vec4 bcol;${COMMON}
+precision highp float;in vec3 wp;in float hy;in float hb;flat in float ht;out vec4 o;uniform float coral,fe;uniform vec4 bcol;${COMMON}
 void main(){
   float cat=floor(coral+.5),co=float(cat==1.),crown=float(cat==2.),su=float(cat==3.),lk=float(cat==4.);
   vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cam-wp)<0.)n=-n;
@@ -158,18 +159,25 @@ void main(){
     if(lk>0.)c=vec3(.9,.89,.84)*(vec3(.5)+.6*sh*D*sunC())*mix(1.,.5,Nn)+vec3(.26,.2,.12)*Nn*(1.-roof*.4);  // pale stone, floodlit after dark
     c+=wcol*mix(win*on,.14,far)*(1.-roof)*Nn*1.15*(1.-co)*(1.-crown)*(1.-su)*(1.-lk*.4);}
   else if(lk>0.)c=vec3(.9,.89,.84)*(vec3(.5)+.6*sh*D*sunC());
+  // December: strings of coloured bulbs along the eaves of about half of the houses (every wall's last vertex is a top one, so ht is the roof)
+  if(fe*Nn>0.&&coral<.5&&roof<.5&&ht>3.&&ht<17.){float id=h21(vec2(floor(ht*4.),dot(floor(wp.xz/45.),vec2(1.,7.))));
+    if(id<.5){float px=max(fwidth(hb),1e-4),w=max(.42,px*.75),ln=1.-smoothstep(w*.6,w,abs(ht-.5-hb));vec2 tg=normalize(vec2(-n.z,n.x)+1e-4);float u=dot(wp.xz,tg)/1.5,ce=floor(u),fw=fwidth(u);
+      float ps=mix(h21(vec2(ce,id*91.)),fract(id*37.),smoothstep(.25,.8,fw));
+      vec3 b=ps<.22?vec3(1.,.2,.14):ps<.44?vec3(.2,.95,.36):ps<.64?vec3(1.,.72,.22):ps<.82?vec3(.3,.55,1.):vec3(1.,.4,.75);if(id<.16)b=vec3(1.,.82,.5);
+      float bulb=mix(smoothstep(.5,.16,abs(fract(u)-.5)),.55,smoothstep(.25,.8,fw))*(.72+.28*sin(tim*1.7+ce*2.4));
+      c+=b*ln*bulb*1.5*min(1.,.6/w)*fe*Nn;}}
   float s=spot(wp.xz),r=ripple(wp.xz),fo=focus(wp.xz);
   if(su>0.){vec3 sc=mod(floor(hb/(298./7.)),2.)<.5?ACC:vec3(.95,.95,.92);c=sc*(vec3(.52)+.6*sh*D*sunC())*mix(1.,.32,Nn);}
   if(crown>0.){ // Salesforce Tower crown: perforated aluminium scrim, Jim Campbell's LED piece after dark
     vec2 tg=normalize(vec2(-n.z,n.x)+1e-4);vec2 q=vec2(dot(wp.xz,tg)/2.4,hy/2.4);vec2 g=abs(fract(q)-.5)/max(fwidth(q),1e-4);
     float lat=(1.-min(min(g.x,g.y)/1.2,1.))*(1.-smoothstep(.25,.6,max(fwidth(q).x,fwidth(q).y)));
     c=mix(c*1.25+.04,INK*mix(1.,.35,Nn),lat*.45);
-    float led=.35+.65*vnoise(vec2(q.x*.18+tim*.15,q.y*.25-tim*.5));c+=vec3(.86,.93,1.)*led*Nn*.95;}
+    float led=.35+.65*vnoise(vec2(q.x*.18+tim*.15,q.y*.25-tim*.5));c+=mix(vec3(.86,.93,1.),mix(vec3(1.,.16,.12),vec3(.12,.85,.32),step(.5,fract(hy/22.+tim*.03))),fe)*led*Nn*.95;}
   vec3 cc=(ACC*(.62+.5*sh*D)+roof*.08)*mix(1.,1.15,Nn);
   if(co>0.)c=(bcol.rgb*(.62+.5*sh*D*sunC())+roof*.06)*mix(1.,bcol.a,Nn);   // bridge paint; .a = how lit it is at night
   c=mix(c,cc,clamp(s*.85+r*.6+fo*.18,0.,1.));
   c=fogit(c,wp);o=vec4(mix(bg,c,edgeA(wp.xz)),1.);}`,
-['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','dr','EX','grow','go','coral','xs','org','bcol']);
+['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','dr','EX','grow','go','coral','xs','org','bcol','fe']);
 
 // lines: roads + bridge cables. vec4 = x, y(m above sea), z, alpha
 const LN=prog(`#version 300 es
@@ -439,7 +447,7 @@ gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,P
 const plBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,plBuf);gl.bufferData(gl.ARRAY_BUFFER,plI.byteLength,gl.DYNAMIC_DRAW);
 for(const[nm,off]of[['ia',0],['ib',16]]){const l=gl.getAttribLocation(PL.p,nm);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.FLOAT,false,32,off);gl.vertexAttribDivisor(l,1)}
 const PLEN={A1:10,A2:18,A3:38,A4:47,A5:66,A6:20,A7:14};   // ADS-B emitter category -> rough length in metres
-const NP=CARS.length+BOATS.length+AVL.length+LH.length+FLMAX*2,pArr=new Float32Array(NP*8);
+const EVP=coarse?700:1500,NP=CARS.length+BOATS.length+AVL.length+LH.length+FLMAX*2+EVP,pArr=new Float32Array(NP*8);
 const pVao=gl.createVertexArray();gl.bindVertexArray(pVao);const pBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,pBuf);gl.bufferData(gl.ARRAY_BUFFER,pArr.byteLength,gl.DYNAMIC_DRAW);
 loc=gl.getAttribLocation(PT.p,'a');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,4,gl.FLOAT,false,32,0);
 loc=gl.getAttribLocation(PT.p,'c');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,4,gl.FLOAT,false,32,16);
@@ -468,7 +476,7 @@ function sunPos(ms){const r=Math.PI/180,d=ms/864e5-10957.5,g=(357.529+.98560028*
 const BGE=[[-16,[.02,.042,.07]],[-6,[.065,.1,.16]],[1,[.13,.2,.235]],[8,[.1,.215,.25]],[20,[.055,.227,.267]]];
 const bgEl=el=>{if(el<=BGE[0][0])return BGE[0][1];for(let i=1;i<BGE.length;i++){const[a,A]=BGE[i-1],[b,B]=BGE[i];if(el<=b){const u=(el-a)/(b-a);return A.map((v,k)=>v+(B[k]-v)*u)}}return BGE[BGE.length-1][1]};
 // weather: METARs from the airports around the bay, plus NOAA's visibility sensors on the bay (/wx/*, cached by nginx)
-const WX={ok:0,cover:0,wu:3,wv:0,ws:3,rain:0,base:280,top:560,hz:0,label:'',temp:null};
+const WX={ok:0,cover:0,wu:3,wv:0,ws:3,rain:0,base:280,top:560,hz:0,sk:0,label:'',temp:null};
 const RB=[...toXZ(38.14,-122.80),...toXZ(37.22,-121.72)],FTN=64,ftex=gl.createTexture(),FF=new Float32Array(FTN*FTN);let ffOk=0;
 gl.bindTexture(gl.TEXTURE_2D,ftex);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,1,1,0,gl.RED,gl.UNSIGNED_BYTE,new Uint8Array([0]));
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
@@ -476,12 +484,12 @@ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParamet
 const fogAt=(x,z)=>{if(!ffOk)return 0;const u=Math.min(FTN-1.001,Math.max(0,(x-RB[0])/(RB[2]-RB[0])*FTN-.5)),v=Math.min(FTN-1.001,Math.max(0,(z-RB[1])/(RB[3]-RB[1])*FTN-.5)),
   i=u|0,j=v|0,a=u-i,b=v-j,k=j*FTN+i;return FF[k]*(1-a)*(1-b)+FF[k+1]*a*(1-b)+FF[k+FTN]*(1-a)*b+FF[k+FTN+1]*a*b};
 // what is drawn follows what was observed: it fades in once the land under it has loaded, and glides from one report to the next
-const SW={k:0,cover:0,rain:0,hz:0,wu:.5,wv:0,ws:4,base:280,top:560,dx:0,dz:0,pc:0,a:0,sea:1},FNEW=new Float32Array(FTN*FTN);let ftGo=0,ftAt=0,wxT0=0,wxGo=0;
+const SW={k:0,cover:0,rain:0,hz:0,sk:0,wu:.5,wv:0,ws:4,base:280,top:560,dx:0,dz:0,pc:0,a:0,sea:1},FNEW=new Float32Array(FTN*FTN);let ftGo=0,ftAt=0,wxT0=0,wxGo=0;
 const ftUp=()=>{gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,ftex);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,FTN,FTN,0,gl.RED,gl.UNSIGNED_BYTE,Uint8Array.from(FF,v=>Math.round(Math.min(1,v)*255)))};
 function stepWx(t,dt,ready){const W=live&&WX.ok;if(W&&!wxT0)wxT0=t;const on=W&&(ready||t-wxT0>20),e=reduce?1:1-Math.exp(-dt/1.4);
   if(SW.k<.004){SW.base=WX.base;SW.top=WX.top;SW.pc=WX.cover}else if(on)SW.pc+=(WX.cover-SW.pc)*(1-Math.exp(-dt/20));
   SW.k=reduce?+on:Math.max(0,Math.min(1,SW.k+(on?dt/3:-dt/1.2)));
-  const g=on?WX:{cover:0,rain:0,hz:0,wu:.5,wv:0,ws:4};for(const q of['cover','rain','hz','wu','wv','ws'])SW[q]+=(g[q]-SW[q])*e;
+  const g=on?WX:{cover:0,rain:0,hz:0,sk:FORCE==='smoke'?WX.sk:0,wu:.5,wv:0,ws:4};for(const q of['cover','rain','hz','sk','wu','wv','ws'])SW[q]+=(g[q]-SW[q])*e;
   if(on){SW.base+=(WX.base-SW.base)*e;SW.top+=(WX.top-SW.top)*e}
   // the wind-wave patches are turned to the wind about the map's origin, so turning them slowly would sling the whole sea around:
   // flatten it, turn, and let it rise again
@@ -606,9 +614,12 @@ const PTR=new Map(),xBtn=document.getElementById('explore'),xLbl=xBtn?.querySele
 const clampF=()=>{free.d=Math.max(70,Math.min(105000,free.d));free.pt=Math.max(8,Math.min(88,free.pt));
   free.tx=Math.max(bnd[0]-6000,Math.min(bnd[2]+6000,free.tx));free.tz=Math.max(bnd[1]-6000,Math.min(bnd[3]+6000,free.tz))};
 const folPos=()=>{if(!fol)return null;if(fol.p){const o=FL.get(fol.p);return o&&[o.dx,o.dy,o.dz]}if(fol.b){const b=SHIPS.get(fol.b);return b&&b.dx!=null?[b.dx,b.H*.3,b.dz]:null}const v=TV.get(fol.v);return v&&v.cx!=null?[v.cx,v.cy+2,v.cz]:null};
-function follow(f){fol=f;const q=folPos();if(!q){fol=null;return}fol.off=[camS.tx-q[0],camS.ty-q[1],camS.tz-q[2]];fol.at=0;
-  {const b=f.b&&SHIPS.get(f.b);free.d=Math.min(free.d,b?Math.max(160,Math.min(1500,b.L*4.2)):f.p?900:700);free.pt=b?Math.min(free.pt,24):f.p?Math.min(free.pt,28):Math.max(free.pt,55)}card()}   // for a bus, looking down into its street
-function unfollow(){if(!fol)return;fol=null;hlN=0;card()}
+function follow(f){fol=f;const q=folPos();if(!q){fol=null;return}fol.at=0;
+  {const b=f.b&&SHIPS.get(f.b);free.d=Math.min(free.d,b?Math.max(160,Math.min(1500,b.L*4.2)):f.p?900:700);free.pt=b?Math.min(free.pt,24):f.p?Math.min(free.pt,28):Math.max(free.pt,55)}
+  // the flight there: zoom, tilt and travel share one clock, and the thing clicked slides from where it was on screen to the middle
+  fol.fl={u:0,o:[camS.tx-q[0],camS.ty-q[1],camS.tz-q[2]],d:camS.d,pt:camS.pt,T:Math.min(2.8,1.2+.35*Math.abs(Math.log(camS.d/free.d)))};card()}   // for a bus, looking down into its street
+function unfollow(){if(!fol)return;if(free&&fol.fl&&fol.fl.u<1){free.tx=camS.tx;free.tz=camS.tz;free.d=camS.d;free.pt=camS.pt}fol=null;   // let go mid-flight: stay there
+  hlN=0;card()}
 // the card: what the followed thing is and where it is going
 const cardEl=document.getElementById('card'),OCC=['','Many seats','A few seats','Standing room','Packed','Full'];let hlN=0;
 if(cardEl)cardEl.querySelector('button').onclick=unfollow;
@@ -636,7 +647,7 @@ function enterExplore(){if(free||!camS)return;free={tx:camS.tx,tz:camS.tz,ty:cam
   const el=document.documentElement;if(el.requestFullscreen&&!document.fullscreenElement)el.requestFullscreen({navigationUI:'hide'}).catch(()=>{})}
 function exitExplore(){if(!free)return;unfollow();free=null;PTR.clear();document.body.classList.remove('explore');dispatchEvent(new Event('scroll'));xBtn.setAttribute('aria-pressed','false');xLbl.textContent='Explore the map';
   if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}
-if(import.meta.env.DEV)window.__topo={WX,land,rb:()=>[rbN,rbT.length,!!stVao],goto:o=>{if(!free)enterExplore();Object.assign(free,o);Object.assign(camS,o)},live:v=>live=v,tod:v=>{TEL.fill(v)},get TV(){return TV},get FL(){return FL},get SHIPS(){return SHIPS},follow:f=>follow(f)};   // dev only: put the camera somewhere for a screenshot
+if(import.meta.env.DEV)window.__topo={WX,land,rb:()=>[rbN,rbT.length,!!stVao],goto:o=>{if(!free)enterExplore();Object.assign(free,o);Object.assign(camS,o)},live:v=>live=v,tod:v=>{TEL.fill(v)},get TV(){return TV},get FL(){return FL},get SHIPS(){return SHIPS},follow:f=>follow(f),get cam(){return{...camS}},get QK(){return QK},get ECB(){return ECB},folPos:()=>folPos()};   // dev only: put the camera somewhere for a screenshot
 if(xBtn){xBtn.hidden=false;xBtn.onclick=()=>free?exitExplore():enterExplore()}
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&free)exitExplore()});
 addEventListener('keydown',e=>{if(!free)return;const k=e.key,st=e.shiftKey?240:90;
@@ -678,6 +689,56 @@ function lerpShot(f){const SL=asp<.85?SHOTM:SHOT,i=Math.min(SL.length-2,Math.flo
 let ROOF=null,RR=null;const surf=(x,z)=>{let s=land(x,z);if(ROOF&&inTile(x,z)){const i=Math.round((x-X0)/CELL),j=Math.round((z-Z0)/CELL);if(i>=0&&j>=0&&i<NX&&j<NZ)s=Math.max(s,ROOF[j*NX+i])}
   else if(RR){const i=Math.floor((x-RG.x0)/RG.cell),j=Math.floor((z-RG.z0)/RG.cell);if(i>=0&&j>=0&&i<RG.nx&&j<RG.nz)s=Math.max(s,RR[j*RG.nx+i])}return s};
 
+// ---------- events: holidays, fireworks, Giants, earthquakes, alerts, air (what is on is decided in events.js) ----------
+let HOL=holiday(Date.now());setInterval(()=>HOL=holiday(Date.now()),15000);
+if(FORCE&&FORCE!=='smoke'){live=false;TEL.fill(-13);if(tmBtn){tmBtn.textContent='tour';tmBtn.setAttribute('aria-pressed','false')}}   // ?show=…: after dark, whatever the hour
+const EC=[[37.79462,-122.39975],[37.79495,-122.39815],[37.79518,-122.39668],[37.79545,-122.39590]].map(q=>toXZ(...q)),ECB=[];
+const SHOWS={newyear:[[37.7988,-122.3893],[37.7915,-122.3852],[37.8035,-122.3965]],july4:[[37.8112,-122.4262],[37.8128,-122.4098],[37.8125,-122.4180]],cove:[[37.7768,-122.3868]]};
+for(const k in SHOWS)SHOWS[k]=SHOWS[k].map(q=>toXZ(...q));
+const PARK=LM.find(L=>L.n==='Oracle Park'),TREES=[[37.78795,-122.40752,25],[37.80865,-122.40985,18]].map(([a,o,h])=>{const[x,z]=toXZ(a,o);return{x,z,h,y:Math.max(0,land(x,z))}});
+let GAME=null,HRT=-99,QK=[],qkN=0,ecN=0;const qkVao=gl.createVertexArray(),qkBuf=gl.createBuffer(),ecVao=gl.createVertexArray(),ecBuf=gl.createBuffer(),pqVao=gl.createVertexArray(),pqBuf=gl.createBuffer();
+for(const[v,b]of[[qkVao,qkBuf],[ecVao,ecBuf],[pqVao,pqBuf]]){gl.bindVertexArray(v);gl.bindBuffer(gl.ARRAY_BUFFER,b);const l=gl.getAttribLocation(LN.p,'a');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.FLOAT,false,0,0)}
+function stepEvents(t,put,Nn,eye,room){const dTo=(x,z)=>Math.max(200,Math.hypot(x-eye[0],eye[1],z-eye[2]));
+  if(HOL.show&&Nn>.35&&!reduce){const S=coarse?SHOWS[HOL.show].slice(0,1):SHOWS[HOL.show];fireworks(t,S,HOL.k,put,EX,dTo(...S[0]),room())}
+  if(t-HRT<16&&!reduce)fireworks(t,SHOWS.cove,1,put,EX,dTo(...SHOWS.cove[0]),room());
+  if(GAME&&GAME.state==='Live'&&Nn>.05&&room()>9){const d=dTo(PARK.x,PARK.z),g=Math.min(130,150000/d);   // the park's light towers, and the lit field between them
+    for(let k=0;k<7;k++){const a=k/7*6.2832+.4;put(PARK.x+Math.cos(a)*105,PARK.g+44,PARK.z+Math.sin(a)*105,Math.max(3.4,Math.min(26,26000/d)),.95,.98,1,.95*Nn)}
+    put(PARK.x,PARK.g+20,PARK.z,g*1.5,.8,1,.86,.3*Nn)}
+  if(HOL.xmas&&Nn>.05)for(const T of TREES){const d=dTo(T.x,T.z);if(d>9000||room()<80)continue;const n=70,z=Math.max(1.6,Math.min(5,2600/d));
+    for(let k=0;k<n;k++){const u=k/n,a=k*2.4,r=(1-u)*T.h*.3,tw=reduce?1:.65+.35*Math.sin(t*2+k*1.9),c=[[1,.25,.18],[1,.8,.4],[.35,.95,.45],[.45,.7,1]][k%4];put(T.x+Math.cos(a)*r,T.y+1+u*T.h/EX,T.z+Math.sin(a)*r,z,...c,.9*tw*Nn)}
+    put(T.x,T.y+2+T.h/EX,T.z,z*2.4,1,.92,.6,Nn)}}
+function drawEvents(t,Nn,setC){const ec=HOL.xmas&&ecN&&Nn>.05;if(!ec&&!qkN)return;
+  gl.useProgram(LN.p);setC(LN.U);gl.uniform1f(LN.U.lift,0);gl.uniform1f(LN.U.ef,1);gl.uniform1f(LN.U.fd,0);gl.uniform1f(LN.U.bl,0);
+  if(ec){gl.bindVertexArray(ecVao);gl.uniform3f(LN.U.col,1,.86,.58);gl.uniform1f(LN.U.am,Nn);gl.drawArrays(gl.LINES,0,ecN)}
+  if(qkN){gl.uniform3f(LN.U.col,1,.42,.29);gl.uniform1f(LN.U.am,1);gl.bindVertexArray(qkVao);gl.drawArrays(gl.LINES,0,qkN);
+    if(!reduce&&QK.length){const V=[],now=Date.now();   // the last day's quakes, and always the latest one, send rings out; a quake minutes old sends them far
+      QK.filter((q,i)=>!i||q.big&&now-q.at<864e5).slice(0,8).forEach((q,i)=>{const new_=now-q.at<18e5,R=q.r*(new_?9:3.2);for(let w=0;w<2;w++){const u=(t/(new_?3.2:5)+w*.5+i*.31)%1,r=q.r*.4+u*R,al=(1-u)*(1-u)*(new_?1:.75);
+        for(let k=0;k<56;k++)for(const e of[k,k+1]){const a=e/56*6.28319,x=q.x+Math.cos(a)*r,z=q.z+Math.sin(a)*r;V.push(x,Math.max(0,land(x,z))+14,z,al)}}});
+      gl.bindVertexArray(pqVao);gl.bindBuffer(gl.ARRAY_BUFFER,pqBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(V),gl.DYNAMIC_DRAW);gl.drawArrays(gl.LINES,0,V.length/4)}}}
+function outlineEC(){const V=[];for(const[p,b,h]of ECB){const n=p.length/2;for(let k=0;k<n;k++){const x=p[k*2],z=p[k*2+1],j=(k+1)%n,k0=(k+n-1)%n,x2=p[j*2],z2=p[j*2+1],
+    ax=x-p[k0*2],az=z-p[k0*2+1],bx=x2-x,bz=z2-z,turn=Math.abs(ax*bz-az*bx)/(Math.hypot(ax,az)*Math.hypot(bx,bz)+1e-6);
+    V.push(x,b+h,z,1,x2,b+h,z2,1);if(turn>.3)V.push(x,b+3,z,.9,x,b+h,z,.9)}}
+  ecN=V.length/4;gl.bindBuffer(gl.ARRAY_BUFFER,ecBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(V),gl.STATIC_DRAW)}
+const quakeAt=(x,z)=>{let b=null,bd=1e9;for(const q of QK){const d=Math.hypot(q.x-x,q.z-z);if(d<Math.max(q.r*1.2,camS.d*.02)&&d<bd){b=q;bd=d}}if(!b)return'';const s=quakeText(b);return`<br><b>${s.mag}</b> earthquake · ${esc(s.when)}<br><small>${esc(s.place)} · ${b.km.toFixed(0)} km deep</small>`};
+async function pollQuakes(){if(document.hidden)return;const d=await fetchQuakes();if(!d)return;
+  QK=d.map(q=>{const[x,z]=toXZ(q.lat,q.lon);return{...q,x,z,r:150*Math.pow(1.9,q.mag)}}).sort((a,b)=>b.at-a.at);const V=[];
+  // in a swarm only the strongest draw full rings; the rest are small marks, or a hundred of them would be a scribble
+  const big=[];for(const q of[...QK].sort((a,b)=>b.mag-a.mag))if(big.every(p=>Math.hypot(p.x-q.x,p.z-q.z)>Math.max(900,p.r*.8)))big.push(q);
+  for(const q of QK){const B=big.includes(q),al=(B?.3:.12)+(B?.6:.25)*Math.max(0,1-(Date.now()-q.at)/6048e5);if(!B)q.r=Math.min(q.r,170);q.big=B;for(const s of B?[1,.86]:[1])for(let k=0;k<40;k++)for(const e of[k,k+1]){const a=e/40*6.28319,x=q.x+Math.cos(a)*q.r*s,z=q.z+Math.sin(a)*q.r*s;V.push(x,Math.max(0,land(x,z))+12,z,al*(s<1?.45:1))}}
+  qkN=V.length/4;gl.bindBuffer(gl.ARRAY_BUFFER,qkBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(V),gl.DYNAMIC_DRAW);
+  // name the strongest few, one to a swarm (labels show while exploring)
+  for(let i=LM.length;i--;)if(LM[i].quake){LM[i].el.remove();LM.splice(i,1)}
+  const pick=[];for(const q of[...QK].sort((a,b)=>b.mag-a.mag)){if(pick.length>=5)break;if(q.mag>=2&&pick.every(p=>Math.hypot(p.x-q.x,p.z-q.z)>9000))pick.push(q)}
+  for(const q of pick){const s=quakeText(q),el=document.createElement('div');el.className='lm quake';el.innerHTML=`<i></i><span>${s.mag}<small>${esc(s.when)}</small></span>`;labEl.appendChild(el);
+    LM.push({n:s.mag,x:q.x,z:q.z,g:Math.max(0,land(q.x,q.z)),r:70000,t:1,off:1,quake:1,el,vis:0,occ:0})}}
+async function pollGame(){let wait=18e5;if(!document.hidden){const g=await fetchGame();if(g!==undefined){if(g&&GAME&&g.state==='Live'&&g.hr>GAME.hr)HRT=performance.now()/1000;GAME=g;
+      const sp=PARK.el.querySelector('span'),sm=g?`<small>${esc(performance.now()/1000-HRT<16?'home run!':g.cap)}</small>`:'';if(PARK.cap!==sm){PARK.cap=sm;sp.innerHTML=PARK.n+sm;PARK.w=0}PARK.t=g&&g.state==='Live'?1:2;PARK.hot=g&&g.state==='Live'?'projects':PARK.hot0;}
+    if(GAME)wait=FORCE==='giants'?4000:GAME.state==='Live'?30000:GAME.state==='Preview'?3e5:18e5}else wait=60000;setTimeout(pollGame,wait)}
+async function pollCity(){if(document.hidden)return;const[al,air]=await Promise.all([fetchAlerts(),fetchAir()]);
+  const a=document.getElementById('alert');if(a&&al){a.hidden=!al.length;a.textContent=al[0]||'';a.title=al.length>1?'Also: '+al.slice(1).join(', '):'Forecast and details at weather.gov'}
+  if(air){WX.sk=sm(90,260,air.aqi);const e=document.getElementById('aqi');if(e)e.textContent=air.label}}
+regionReady.then(()=>{pollQuakes();setInterval(pollQuakes,120000);pollGame();pollCity();setInterval(pollCity,300000)});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){pollQuakes();pollCity()}});
 // ---------- buildings ----------
 // ---------- the rest of the Bay Area: terrain, main roads, buildings 8 m and up ----------
 let rVao=null,rN=0,rlVao=null,rlN=0,rbVao=null,rbN=0;
@@ -1258,6 +1319,7 @@ async function buildCity(){
     if(Math.hypot(cx-TAC[0],cz-TAC[1])<45||Math.hypot(cx-COIT[0],cz-COIT[1])<20)continue; // Transamerica, Coit: modelled below
     const c=isCoral(cx,cz,t);if(c<0)continue;let mh=t.m;if(c&&mh>20&&mh<22)mh=0; // Golden Gate legs: OSM starts them at the deck pier
     let top=null;if(t.t<1){top=new Float64Array(n*2);for(let k=0;k<n;k++){top[k*2]=cx+(flat[k*2]-cx)*t.t;top[k*2+1]=cz+(flat[k*2+1]-cz)*t.t}}
+    if(t.h>100&&EC.some(q=>Math.hypot(q[0]-cx,q[1]-cz)<48))ECB.push([Array.from(flat.subarray(0,n*2)),Math.max(0,t.b),t.h]);   // outlined in lights in December
     emit(flat,n,Math.max(0,t.b),mh,t.h,top,c?IC:null)}
   for(const q of prisms){q.ring.forEach((r,k)=>{flat[k*2]=r[0];flat[k*2+1]=r[1]});emit(flat,4,q.base,0,q.h,null,GRP[q.coral])}
   const A4=new Float64Array(8),B4=new Float64Array(8);
@@ -1478,15 +1540,18 @@ function frame(now){
   stepWx(t,dt,wxGo&&t>wxGo&&t-grow0>2.5);const cov=SW.cover,rain=SW.rain<.01?0:SW.rain;
   sky={day:sm(-4,8,elS),night:1-sm(-10,3,elS),warm:(1-sm(3,22,elS))*sm(-7,0,elS),k:1-.62*cov-.15*rain};
   const sunD=[Math.cos(elS*Math.PI/180)*Math.sin(azS),Math.sin(elS*Math.PI/180),-Math.cos(elS*Math.PI/180)*Math.cos(azS)];
-  let bg=bgEl(elS);{const g=(bg[0]+bg[1]+bg[2])/3,o=Math.min(.75,cov*.45+rain*.3+SW.hz*.3);bg=bg.map((v,k)=>(v+(g*[.96,1,1.04][k]-v)*o)*(1-.22*rain))}
+  let bg=bgEl(elS);{const g=(bg[0]+bg[1]+bg[2])/3,o=Math.min(.75,cov*.45+rain*.3+SW.hz*.3);bg=bg.map((v,k)=>(v+(g*[.96,1,1.04][k]-v)*o)*(1-.22*rain));
+    if(SW.sk>.01){const m=SW.sk*.85,l=.35+.65*sky.day;bg=bg.map((v,k)=>v+([.36,.25,.16][k]*l-v)*m)}}   // smoke: the sky and the distance go brown
   const Nn=sky.night;
   {const k=bg.map(v=>Math.round(v*255)).join(',');if(k!==lastBg){lastBg=k;document.documentElement.style.setProperty('--sc',bg.map(v=>Math.round(v*255*.78)).join(','));document.body.style.background=`rgb(${k})`}}
   if(!drag)azOff*=Math.abs(scrollY-(frame.ly??scrollY))>0?.95:.998;frame.ly=scrollY;
   cs.x+=((ms.on?ms.x:0)-cs.x)*.04;cs.y+=((ms.on?ms.y:0)-cs.y)*.04;
   const k=reduce||!camS?1:free?.3:.07;if(!camS)camS={...target};
-  for(const key of['tx','tz','ty','pt','d'])camS[key]+=(target[key]-camS[key])*k;
+  for(const key of['tx','tz','ty','pt','d'])camS[key]+=(target[key]-camS[key])*(key==='ty'&&free?Math.min(k,.08):k);
   camS.hd+=((((target.hd-camS.hd)+540)%360)-180)*k;camS.fo=target.fo;
-  if(fol){const q=fol.off,f=reduce?0:Math.exp(-dt*3.2);for(let i=0;i<3;i++)q[i]*=f;camS.tx=free.tx+q[0];camS.ty=free.ty+q[1];camS.tz=free.tz+q[2]}   // locked on, once it has glided over
+  if(fol){const F=fol.fl;F.u=reduce?1:Math.min(1,F.u+dt/F.T);const u=F.u,e=u*u*u*(u*(u*6-15)+10);
+    if(u<1){camS.d=Math.exp(Math.log(F.d)+(Math.log(free.d)-Math.log(F.d))*e);camS.pt=F.pt+(free.pt-F.pt)*e}
+    const m=(1-e)*camS.d/F.d;camS.tx=free.tx+F.o[0]*m;camS.ty=free.ty+F.o[1]*m;camS.tz=free.tz+F.o[2]*m}
   const mob=asp<.85,hd=(camS.hd+(free?0:azOff+cs.x*3+(reduce?0:Math.sin(t*.07)*1.5)))*Math.PI/180,pt=Math.max(5,Math.min(88.5,camS.pt-(free?0:cs.y*2)))*Math.PI/180;
   const fwd=[Math.sin(hd)*Math.cos(pt),-Math.sin(pt),-Math.cos(hd)*Math.cos(pt)];
   const tgt=[camS.tx,camS.ty*EX,camS.tz];let eye=[tgt[0]-fwd[0]*camS.d,tgt[1]-fwd[1]*camS.d,tgt[2]-fwd[2]*camS.d];
@@ -1516,17 +1581,18 @@ function frame(now){
       ring.style.opacity=1;ring.style.transform=`translate(${hp.sx}px,${hp.sy}px)`}
     else if(found&&!coarse){const[la,lo]=toLL(...hit),g=elevA(...hit),r=surf(...hit)-Math.max(0,g);
       const wv=waterAt(...hit);
-      rl.innerHTML=`${la.toFixed(4)}° N · ${(-lo).toFixed(4)}° W<br>${g<Math.min(wv||0,0)?'depth '+Math.round(-g)+' m':'elev '+Math.round(g)+' m'}${r>2?' · roof +'+Math.round(r)+' m':''}${g<Math.min(wv||0,0)&&wv!=null?`<br>tide ${wv>=0?'+':''}${wv.toFixed(2)} m on mean sea level`:''}`;
+      rl.innerHTML=`${la.toFixed(4)}° N · ${(-lo).toFixed(4)}° W<br>${g<Math.min(wv||0,0)?'depth '+Math.round(-g)+' m':'elev '+Math.round(g)+' m'}${r>2?' · roof +'+Math.round(r)+' m':''}${g<Math.min(wv||0,0)&&wv!=null?`<br>tide ${wv>=0?'+':''}${wv.toFixed(2)} m on mean sea level`:''}${quakeAt(...hit)}`;
       ring.style.opacity=1;ring.style.transform=`translate(${ms.sx}px,${ms.sy}px)`}else ring.style.opacity=0;
   }else{pres+=(0-pres)*.08;ring.style.opacity=0}
   // draw
   gl.clearColor(...bg,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
-  const hzK=Math.min(.7,SW.hz),fogR=[camS.d*(1.05-.45*hzK),(camS.d*2.9+3000)*(1-.55*hzK)],ct=t-clkT,fo=camS.fo;
+  const hzK=Math.min(.7,SW.hz),skK=SW.sk*.6,fogR=[camS.d*(1.05-.45*hzK)*(1-skK),(camS.d*2.9+3000)*(1-.55*hzK)*(1-skK*.75)],ct=t-clkT,fo=camS.fo;
   const setC=(U)=>{gl.uniformMatrix4fv(U.PV,false,PV);gl.uniform3f(U.cam,...eye);gl.uniform3f(U.bg,...bg);gl.uniform2f(U.fogR,...fogR);gl.uniform4f(U.bnd,...bnd);
     gl.uniform4f(U.hit,hit[0],hit[1],camS.d*.035,pres);gl.uniform4f(U.clk,clk[0],clk[1],reduce||ct>4?-1:ct,clk[3]);
     gl.uniform4f(U.foc,fo?fo.xz[0]:0,fo?fo.xz[1]:0,fo?fo.r:1,fo?fo.w:0);gl.uniform1f(U.EX,EX);gl.uniform1f(U.tim,reduce?0:t);
     gl.uniform3f(U.sunD,...sunD);gl.uniform4f(U.lt,sky.day,sky.night,sky.warm,sky.k);gl.uniform4f(U.wx,SW.pc,SW.wu,SW.wv,rain);gl.uniform3f(U.dr,reduce?0:SW.dx,reduce?0:SW.dz,SW.k)};
   stepWater(now);
+  gl.useProgram(B.p);gl.uniform1f(B.U.fe,HOL.xmas?1:0);
   gl.useProgram(T.p);setC(T.U);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,wtex);gl.activeTexture(gl.TEXTURE0);gl.uniform1i(T.U.wt,1);gl.uniform4f(T.U.rb,...RB);
   {const sb=WA.sw.dir*Math.PI/180;gl.uniform4f(T.U.tw,GATE[0],GATE[1],reduce?0:curAt(Date.now()),WA.ax);gl.uniform4f(T.U.sw,-Math.sin(sb),Math.cos(sb),WA.sw.h,Math.max(4,WA.sw.t))}
   {const w=Math.min(SW.ws,14);gl.uniform4f(T.U.oc,Math.cos(SW.a),Math.sin(SW.a),Math.sqrt(.01+.0058*w)*SW.sea,0);gl.uniform1i(T.U.ow,2);   // rms slope: Cox & Munk
@@ -1573,7 +1639,7 @@ function frame(now){
     for(let k=0;k<WK;k++){const a=lanePos(bt.l,bt.s-bt.d*k*22),b=lanePos(bt.l,bt.s-bt.d*(k+1)*22),al=.55*(1-k/WK);wArr.set([a[0],1,a[2],al,b[0],1,b[2],al*.8],wq);wq+=8}}
   for(const L of AVL){const bl=(t*.75+L.i*.37)%1<.5?1:.15;put(L.x,L.y,L.z,3.4,1,.16,.1,(.25+.75*Nn)*bl*(reduce?1:1))}
   for(const L of LH){const ph=(t/5)%1,fl=reduce?1:Math.exp(-Math.pow((ph-.1)/.035,2));put(L.x,L.y,L.z,3+6*fl,1,.96,.85,(.3+.7*Nn)*(.2+.8*fl))}
-  const flq=stepFlights(t,dt,put,Nn,eye);stepTransit(t,dt,eye,PV,W,Hh);stepBoats(t,dt,eye,PV,W,Hh);stepTaco(eye);
+  const flq=stepFlights(t,dt,put,Nn,eye);stepEvents(t,put,Nn,eye,()=>NP-q);stepTransit(t,dt,eye,PV,W,Hh);stepBoats(t,dt,eye,PV,W,Hh);stepTaco(eye);
   wq=boatWakes(ferryWakes(wq));
   if(tvN){gl.depthMask(true);gl.useProgram(VH.p);setC(VH.U);gl.bindVertexArray(vhVao);gl.bindBuffer(gl.ARRAY_BUFFER,vhBuf);
     for(let m=0;m<VI.length;m++)if(VN[m]){gl.bufferSubData(gl.ARRAY_BUFFER,0,VI[m],0,VN[m]*16);gl.drawArraysInstanced(gl.TRIANGLES,VMOD.R[m][0],VMOD.R[m][1],VN[m])}
@@ -1587,6 +1653,7 @@ function frame(now){
     gl.uniform1f(LN.U.ef,RG?1:-1);gl.uniform3f(LN.U.col,.95,.99,.98);gl.drawArrays(gl.LINES,chCoast,chRw)}
   if(aeN){gl.bindVertexArray(aeVao);gl.uniform1f(LN.U.ef,1);gl.uniform1f(LN.U.fd,30000);gl.uniform3f(LN.U.col,.85,.93,.9);gl.uniform1f(LN.U.am,1);gl.drawArrays(gl.LINES,0,aeN);gl.uniform1f(LN.U.fd,0)}
   gl.uniform1f(LN.U.ef,0);
+  drawEvents(t,Nn,setC);
   if(hlN&&fol){gl.useProgram(LN.p);setC(LN.U);gl.bindVertexArray(hlVao);gl.uniform1f(LN.U.lift,0);gl.uniform1f(LN.U.ef,0);gl.uniform1f(LN.U.fd,0);gl.uniform1f(LN.U.bl,0);gl.uniform3f(LN.U.col,...hlCol);gl.uniform1f(LN.U.am,.8);
     // lines are one pixel wide in WebGL: draw it a few times, each a pixel over
     for(const[ox,oy]of[[0,0],[1,0],[-1,0],[0,1],[0,-1]]){const M=PV.slice(),kx=ox*2/cv.width*1.2,ky=oy*2/cv.height*1.2;for(let c=0;c<4;c++){M[c*4]+=kx*M[c*4+3];M[c*4+1]+=ky*M[c*4+3]}gl.uniformMatrix4fv(LN.U.PV,false,M);gl.drawArrays(gl.LINES,0,hlN)}
@@ -1660,7 +1727,7 @@ function frame(now){
   requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
 loadEl.textContent='raising 165,000 buildings…';
-await buildCity();
+await buildCity();outlineEC();
 buildRegion().catch(e=>console.error(e)).finally(()=>regionDone());
 // the weather waits for the last of the land, buildings and streets, so nothing pops up through a cloud that is fading in
 Promise.all([regionReady.then(buildRegionBld).catch(e=>console.error(e)),regionReady.then(buildStreets).then(buildTransit).catch(e=>console.error(e))]).then(()=>{wxGo=performance.now()/1000+.3});
