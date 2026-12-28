@@ -229,6 +229,12 @@
     "image": "/projects/old-diemer-codes.webp"
   },
   {
+    "id": "shadPS4",
+    "group": "cooking",
+    "description": "PlayStation VR support for the shadPS4 emulator, in my fork",
+    "repo": "https://github.com/zdiemer/shadPS4/tree/feature/psvr-openxr-foundation"
+  },
+  {
     "id": "zodemu",
     "group": "cooking",
     "description": "Tapwave Zodiac emulator in Rust",
