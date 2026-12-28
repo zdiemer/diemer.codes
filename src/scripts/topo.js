@@ -595,8 +595,9 @@ const SHOT=[
 SHOT.forEach(s=>{s.t=toXZ(...s.ll);if(s.f)s.f.xz=toXZ(...s.f.ll)});
 const SHOTM=SHOT.map(s=>{if(!s.m)return s;const o={...s,...s.m};o.t=toXZ(...o.ll);return o});
 const secs=[...document.querySelectorAll('main section')],cols=[...document.querySelectorAll('main .col')],hudEl=document.querySelector('.hud'),navA=[...document.querySelectorAll('nav.top ul a')];
-const ring=document.getElementById('ring'),rl=ring.querySelector('span'),hudLL=document.getElementById('ll'),hudAlt=document.getElementById('alt'),hudHdg=document.getElementById('hdg'),exBtn=document.getElementById('ex');
-let EX=1.5,exT=1.5;exBtn.onclick=()=>{exT=exT>1.2?1:1.5;exBtn.textContent=exT>1.2?'vertical ×1.5':'true scale ×1'};
+const ring=document.getElementById('ring'),rl=ring.querySelector('span'),hudLL=document.getElementById('ll'),hudAlt=document.getElementById('alt'),hudHdg=document.getElementById('hdg'),exEl=document.getElementById('ex');
+let EX=2,exT=2;   // vertical exaggeration: 1, 2, 4 or 7
+exEl.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;exT=+b.value;exEl.querySelectorAll('button').forEach(q=>q.setAttribute('aria-pressed',String(q===b)))});
 let W,Hh,asp,dpr,retro=false;function size(){dpr=retro?200/Math.min(innerWidth,innerHeight):Math.min(devicePixelRatio||1,coarse?1.5:1.75);W=innerWidth;Hh=innerHeight;cv.width=W*dpr|0;cv.height=Hh*dpr|0;gl.viewport(0,0,cv.width,cv.height);asp=W/Hh}
 size();addEventListener('resize',size);
 // up up down down left right left right b a: the map as a handheld would have drawn it (200 px across, four shades). Again to leave.
@@ -661,7 +662,7 @@ cv.addEventListener('pointerdown',e=>{
   if(free){PTR.set(e.pointerId,{x:e.clientX,y:e.clientY,turn:e.button===2||e.shiftKey||e.ctrlKey||e.altKey||e.metaKey});cv.setPointerCapture?.(e.pointerId);
     drag={x:e.clientX,y:e.clientY,a:0,moved:0};if(PTR.size===2)drag.pr=pair();cv.classList.add('drag');return}
   drag={x:e.clientX,y:e.clientY,a:azOff,moved:0};});
-addEventListener('pointermove',e=>{ms.sx=e.clientX;ms.sy=e.clientY;ms.x=e.clientX/W*2-1;ms.y=-(e.clientY/Hh*2-1);ms.on=e.pointerType!=='touch';
+addEventListener('pointermove',e=>{ms.sx=e.clientX;ms.sy=e.clientY;ms.x=e.clientX/W*2-1;ms.y=-(e.clientY/Hh*2-1);ms.on=e.pointerType!=='touch';ms.ui=!!e.target.closest?.('.hud,#shows,nav.top,#explore,#card');
   if(free&&PTR.has(e.pointerId)){const P=PTR.get(e.pointerId),dx=e.clientX-P.x,dy=e.clientY-P.y;P.x=e.clientX;P.y=e.clientY;
     if(Math.abs(e.clientX-drag.x)+Math.abs(e.clientY-drag.y)>4)drag.moved=1;
     if(PTR.size===1){if(P.turn){free.hd-=dx*.3;free.pt+=dy*.2;clampF()}else panF(dx,dy)}
@@ -673,7 +674,7 @@ addEventListener('pointerup',e=>{if(free){PTR.delete(e.pointerId);if(PTR.size===
     if(o||v||b){follow(o?{p:[...FL].find(q=>q[1]===o)[0]}:v?{v:v.k}:{b:b.id});drag=null;cv.classList.remove('drag');return}}}
   if(drag&&!drag.moved&&pres>.3){clk=[hit[0],hit[1],0,cur?cur.d*.35:1000];clkT=performance.now()/1000}drag=null;cv.classList.remove('drag')});
 document.addEventListener('pointerleave',()=>ms.on=0);
-const footEl=document.querySelector('.foot'),onMap=()=>ms.on&&(free||!footEl||ms.sy<footEl.getBoundingClientRect().top);   // the footer is a page, not the map
+const footEl=document.querySelector('.foot'),onMap=()=>ms.on&&!ms.ui&&(free||!footEl||ms.sy<footEl.getBoundingClientRect().top);   // the footer is a page, not the map
 let lastScroll=scrollY;addEventListener('scroll',()=>{lastScroll=scrollY},{passive:true});
 {const atop=()=>document.body.classList.toggle('atop',scrollY<innerHeight*.35);atop();addEventListener('scroll',atop,{passive:true})}
 function shotAt(){ // fractional shot index from section centres

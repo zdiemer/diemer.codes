@@ -26,7 +26,7 @@ publish() {   # $1 = commit
 mkdir -p "$SITE/data"; n=0
 while :; do
   # when each project was last pushed to: every 15 minutes
-  if [ $((n % (900 / EVERY))) -eq 0 ]; then node updated.mjs "$SITE/data/updated.json" /run/deploy-key/github-token || log 'no update times this round'; fi
+  if [ $((n % (900 / EVERY))) -eq 0 ]; then node updated.mjs "$SITE/data/updated.json" /run/deploy-key/github-token || { log 'no update times this round'; n=$((900 / EVERY - 10)); }; fi   # refused: again in five minutes
   n=$((n + 1))
   sha=$(git ls-remote "$REPO" refs/heads/main 2>/tmp/ls.err | cut -f1)
   if [ -z "$sha" ]; then log "cannot reach the posts repo: $(tail -n1 /tmp/ls.err)"

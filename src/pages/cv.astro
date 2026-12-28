@@ -1,0 +1,119 @@
+---
+import Base from '../layouts/Base.astro';
+
+// No phone number here on purpose: this page is public.
+const jobs = [
+  {
+    org: 'Meta', place: 'Menlo Park, CA', when: 'April 2024 – present', role: 'Software Engineer (IC6)', note: 'Promoted from IC5 in 2026',
+    lede: 'Developer experience for AI researchers.',
+    points: [
+      'Lead work on build, test, and release tooling, and guide other engineers working on it.',
+      'Made continuous integration faster, cheaper to run, and available to many more projects.',
+    ],
+  },
+  {
+    org: 'Google', place: 'San Francisco, CA', when: 'April 2018 – April 2024', role: 'Software Engineer III (L4)', note: 'Promoted from L3 in 2020',
+    lede: 'Kaggle’s community team, through 5x growth in users.',
+    points: [
+      'Spearheaded the design and implementation of unified authorization across all of Kaggle’s product areas.',
+      'Owned the design and development of Kaggle’s sitewide search, integrating with every product team and returning results in about 100 ms at the 95th percentile.',
+      'Built the service behind recently viewed items, adding under 5 ms of overhead and letting other teams build on view history.',
+      'Redesigned the logged-in homepage, frontend and backend, working closely with UI/UX design.',
+      'Led improvements to community moderation by integrating with Google’s internal systems for detecting and handling abusive content.',
+      'Delivered site reliability, security, performance, monitoring, and developer experience work across the stack.',
+    ],
+    tools: 'C#, React, TypeScript, Python, Go, Microsoft SQL, Elasticsearch, GKE, Terraform, Spinnaker',
+  },
+  {
+    org: 'Nielsen', place: 'Tampa, FL', when: 'July 2016 – April 2018', role: 'Software Engineer',
+    lede: 'Emerging Technologist Program: rotations of about six months, focused on technical growth.',
+    points: [
+      'Designed a cloud cache for configuration files that served billions of requests a month and cut downstream loading times by 20%.',
+      'Moved an internal application manager from a Java web stack to serverless Node.js with a React frontend.',
+      'Turned a proof-of-concept Chrome extension into an active pilot, driving its architecture and core JavaScript.',
+    ],
+    tools: 'Java, Node.js, React, Redux, AWS, DynamoDB',
+  },
+  {
+    org: 'Rating Dynamics', place: 'Tallahassee, FL', when: 'September 2014 – April 2016', role: 'Software Engineer Intern',
+    points: [
+      'Maintained the company’s home insurance rating algorithm and redesigned parts of it to run 4x faster.',
+      'Built a client-facing web form, and the engine behind it, that returned insurance information to visitors.',
+    ],
+    tools: 'C#, ASP.NET, SQL, jQuery',
+  },
+];
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'ProfilePage',
+  name: 'CV — Zach Diemer',
+  url: 'https://zach.diemer.codes/cv',
+  mainEntity: { '@type': 'Person', name: 'Zach Diemer', url: 'https://zach.diemer.codes', jobTitle: 'Software Engineer' },
+};
+---
+
+<Base title="cv · diemer.codes" description="Zach Diemer’s CV: software engineer at Meta, previously Google (Kaggle) and Nielsen." jsonLd={jsonLd}>
+  <main class="sheet gut">
+    <div class="wp"><a href="/#about">About</a></div>
+    <h1>CV</h1>
+    <p class="who">Zach Diemer, software engineer in San Francisco · <a href="mailto:zach@diemer.codes">zach@diemer.codes</a></p>
+    <h2>Experience</h2>
+    {
+      jobs.map((j) => (
+        <section>
+          <header>
+            <h3>{j.org}</h3>
+            <p>{j.when}</p>
+            <p>{j.place}</p>
+          </header>
+          <div>
+            <h4>{j.role}{j.note && <small> · {j.note}</small>}</h4>
+            {j.lede && <p>{j.lede}</p>}
+            <ul>{j.points.map((p) => <li>{p}</li>)}</ul>
+            {j.tools && <p class="tools">{j.tools}</p>}
+          </div>
+        </section>
+      ))
+    }
+    <h2>Education</h2>
+    <section>
+      <header>
+        <h3>Florida State University</h3>
+        <p>Graduated April 2016</p>
+        <p>Tallahassee, FL</p>
+      </header>
+      <div><h4>Bachelor of Science, Computer Science</h4></div>
+    </section>
+  </main>
+</Base>
+
+<style>
+  .wp a { color: inherit; text-decoration: none; }
+  h1 { margin-top: 10px; }
+  .who { margin: 0 0 36px; }
+  h2 { font-size: 15px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); margin: 0 0 4px; }
+  section { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 4px 32px; max-width: 980px; padding: 20px 0 24px; border-top: 1px solid var(--line); }
+  h3 { font-size: 20px; line-height: 1.25; margin: 0 0 4px; color: var(--ink); }
+  h4 { font-size: 16px; line-height: 1.5; margin: 0; color: var(--ink); }
+  section + h2 { margin-top: 36px; }
+  h4 small { font-size: 14px; font-weight: 400; color: var(--dim); }
+  p { margin: 0; max-width: 72ch; color: var(--dim); }
+  header p { font-size: 14px; }
+  ul { margin: 8px 0 0; padding-left: 18px; max-width: 68ch; }
+  li { margin: 6px 0; line-height: 1.5; }
+  li::marker { color: var(--acc); }
+  .tools { margin-top: 10px; font: 500 12px/1.6 var(--mono); }
+  @media (max-width: 760px) { section { grid-template-columns: minmax(0, 1fr); } }
+  /* prints as a plain résumé */
+  @media print {
+    :global(body), .sheet { background: #fff !important; color: #111 !important; }
+    :global(body > header), :global(nav), :global(footer), .wp { display: none !important; }
+    .sheet { padding: 0 !important; min-height: 0; }
+    h1, h3, h4, li, p, a { color: #111 !important; }
+    h2 { margin-top: 10px; color: #444; }
+    section { grid-template-columns: 150px minmax(0, 1fr); padding: 8px 0 10px; border-color: #bbb; break-inside: avoid; }
+    p, li, h4 { font-size: 11px; line-height: 1.4; } h3 { font-size: 13px; } li { margin: 2px 0; }
+    .who { margin-bottom: 8px; }
+  }
+</style>

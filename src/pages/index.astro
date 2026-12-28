@@ -70,7 +70,8 @@ const jsonLd = {
         </p>
         <p>
           I'm passionate about quality software and clean, seamless developer workflows. Outside of work, I enjoy
-          spending time with my wife and toddler, gaming, and hacking away at my homelab and side projects.
+          spending time with my wife and toddler, gaming, and hacking away at my homelab and side projects. There's more about my work in
+          <a href="/cv">my CV</a>.
         </p>
         <!-- the two counts are refreshed from /counts/ in the script below; these are what shows if that fails -->
         <div class="k">
@@ -103,7 +104,7 @@ const jsonLd = {
         <div class="wp">Sutro Tower</div>
         <div class="coord">37.7552° N · 122.4529° W</div>
         <h2>Writing</h2>
-        <p>Written after the fire is out.</p>
+        <p>Random musings into the void.</p>
         {
           posts.map((post) => (
             <a class="post" href={`/writing/${post.id}`}>
@@ -142,9 +143,7 @@ const jsonLd = {
       >hdg <b id="hdg">000°</b></span
     ><span>time <b id="clock">15:30</b></span><button id="tm" type="button" aria-pressed="true"
       title="Live: the real time and weather. Tour: a scripted flight from afternoon into night">live</button
-    ><a id="alert" href="https://forecast.weather.gov/MapClick.php?lat=37.77&lon=-122.44" hidden></a><span>sky <b id="sky">…</b></span><span>air <b id="aqi">…</b></span><span>tide <b id="tide">…</b></span><span>aloft <b id="air">…</b></span><span>transit <b id="trn">…</b></span><span>boats <b id="bts">…</b></span><button id="ex" type="button" title="Toggle vertical exaggeration"
-      >vertical ×1.5</button
-    >
+    ><a id="alert" href="https://forecast.weather.gov/MapClick.php?lat=37.77&lon=-122.44" hidden></a><span>sky <b id="sky">…</b></span><span>air <b id="aqi">…</b></span><span>tide <b id="tide">…</b></span><span>aloft <b id="air">…</b></span><span>transit <b id="trn">…</b></span><span>boats <b id="bts">…</b></span><span id="ex" role="group" aria-label="Vertical exaggeration">vertical{[1, 2, 4, 7].map((x) => <button type="button" value={x} aria-pressed={String(x === 2)}>{x}×</button>)}</span>
   </div>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true"
     ><filter id="retro" color-interpolation-filters="sRGB"
@@ -211,6 +210,7 @@ section{min-height:100svh;display:flex;align-items:center;padding-block:100px}
 .hud b{color:var(--ink);font-weight:500}
 .hud button{font:inherit;color:var(--ink);background:rgba(var(--sc),.7);border:1px solid var(--line);border-radius:99px;padding:7px 12px;cursor:pointer}
 .hud button:hover{border-color:var(--acc)}
+#ex{display:inline-flex;align-items:center;gap:4px}#ex button{padding:5px 9px}#ex button:first-of-type{margin-left:6px}#ex button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--deep)}
 #shows{position:fixed;z-index:6;top:78px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:8px;border-radius:14px;background:rgba(var(--sc),.8)}
 #shows button{font:600 13px/1.2 Sora,sans-serif;color:var(--ink);background:none;border:1px solid var(--line);border-radius:99px;padding:8px 13px;cursor:pointer}
 #shows button:hover{border-color:var(--ink)}#shows button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--deep)}

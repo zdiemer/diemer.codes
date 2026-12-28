@@ -105,8 +105,8 @@ p.lede { color: var(--ink); font-size: 18px; }
 
 /* a project row, on the home page and on /projects */
 .pj { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 0 12px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 14px; line-height: 1.35; color: var(--dim); }
-.pj .sy { width: 16px; height: 16px; }
-.pj b { grid-column: 2; color: var(--ink); font-weight: 700; overflow-wrap: anywhere; }
+.pj .sy { grid-column: 1; grid-row: 1; width: 16px; height: 16px; }
+.pj b { grid-column: 2; grid-row: 1; color: var(--ink); font-weight: 700; overflow-wrap: anywhere; }
 li.pj b a[href] { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 li.pj b a[href]:hover { color: var(--acc); }
 .pj > span:not(.lock) { grid-column: 2; grid-row: 2; }

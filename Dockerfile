@@ -39,6 +39,7 @@ RUN npm run build
 RUN set -eux; \
     test -s dist/index.html; \
     test -s dist/projects/index.html; \
+    test -s dist/cv/index.html; \
     test -n "$(find dist/writing -name 'index.html' -size +0c | head -1)"; \
     test -s dist/fonts/Sora-Variable.woff2; \
     test -s dist/fonts/JetBrainsMono-Medium.woff2; \
