@@ -10,6 +10,7 @@ and fast. Regenerate it only when the sources change.
 | Towers newer than 2010, bridges, roads | © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors via Overpass |
 | Shoreline + SFO/OAK runways past the tile (`chart.json`, `chart.py`) | © OpenStreetMap contributors via Overpass |
 | Rail + ferry lines, BART platforms/track/patterns (`transit.json`, `transit.py`) | © OpenStreetMap contributors; BART GTFS |
+| Every transit route's path and ends, per direction (`lines.json`, `busroutes.py`) | © OpenStreetMap contributors via Overpass |
 | Live: BART trains (`/bart.pb`, keyless) and other agencies' vehicles (`/transit.pb`, needs `transit.key511`) | BART GTFS-realtime; 511.org open data |
 | Every street, motorway to residential, city and region (`streets.gz`, `streets.py`) | © OpenStreetMap contributors |
 | Alcatraz (federal land, not in DataSF), Treasure Island's new towers, the Bay Bridge east-span decks, the Richmond–San Rafael and San Mateo bridge lines (`islands.json`, `islands.py`) | © OpenStreetMap contributors via Overpass |
@@ -30,6 +31,8 @@ cp <repo>/tools/topo/*.py . && ./venv/bin/python fetch_tiles.py && ./venv/bin/py
 cp sfdata2.json <repo>/public/topo/sfdata.json
 # islands.py's Overpass queries are in its docstring; rerun it after sfdata.json changes (it names DataSF indices)
 python3 <repo>/tools/topo/islands.py alcatraz.json baybridge.json ti.json <repo>/public/topo/sfdata.json far.json > <repo>/public/topo/islands.json
+# transit routes: relation[type=route][route~"^(bus|trolleybus|light_rail|tram|train|ferry)$"](37.22,-122.80,38.14,-121.72);out geom;
+./venv/bin/python <repo>/tools/topo/busroutes.py routes.json <repo>/public/topo/lines.json
 ./venv/bin/python <repo>/tools/topo/og.py <repo>/public/topo/sfdata.json <repo>/public/og.png Sora.ttf
 ```
 

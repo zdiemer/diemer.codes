@@ -2,6 +2,7 @@
 // driven by scroll. Data comes from /topo/sfdata.json (built by tools/topo); no rendering library, just earcut for roofs.
 // Sections in <main> are the waypoints, in order; SHOT below holds one camera per section.
 import earcut from 'earcut';
+import {makeOcean,makeNoise,PATCH} from './ocean.js';
 
 export async function startTopo(){
 
@@ -35,17 +36,21 @@ const land=(x,z)=>Math.max(0,elevA(x,z));
 
 // ---------- GL helpers ----------
 function sh(t,s){const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(x));return x}
-function prog(v,f,names){const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,v));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,f));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))console.error(gl.getProgramInfoLog(p));const U={};names.forEach(n=>U[n]=gl.getUniformLocation(p,n));return{p,U}}
-const COMMON=`uniform mat4 PV;uniform vec3 cam;uniform vec3 bg;uniform vec2 fogR;uniform vec4 bnd;uniform vec4 hit;uniform vec4 clk;uniform vec4 foc;uniform float tim;uniform vec3 sunD;uniform vec4 lt,wx;
+function prog(v,f,names){const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,v));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,f));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))console.error(gl.getProgramInfoLog(p));const U={};names.forEach(n=>U[n]=gl.getUniformLocation(p,n));const nz=gl.getUniformLocation(p,'nz');if(nz){gl.useProgram(p);gl.uniform1i(nz,3)}return{p,U}}
+makeNoise(gl,3);   // unit 3, for good
+const COMMON=`uniform sampler2D nz;uniform mat4 PV;uniform vec3 cam;uniform vec3 bg;uniform vec2 fogR;uniform vec4 bnd;uniform vec4 hit;uniform vec4 clk;uniform vec4 foc;uniform float tim;uniform vec3 sunD;uniform vec4 lt,wx;
 vec3 sunL(){return normalize(vec3(sunD.x,max(sunD.y,.12),sunD.z));}
 float dayF(){return lt.x;}
 float nightF(){return lt.y;}
 vec3 sunC(){return mix(vec3(1.),vec3(1.,.68,.45),lt.z)*lt.w;}
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vnoise(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1.,0.)),u.x),mix(h21(i+vec2(0.,1.)),h21(i+1.),u.x),u.y);}
+float sn(vec2 q){return clamp((texture(nz,q*.25).r-.5)*1.7+.5,0.,1.);}   // smooth noise at vnoise's scale and range, without its square cells
 float csh(vec2 p){if(wx.x<.03)return 1.;vec2 q=p+wx.yz*tim*1.5;   // cloud shadows, drifting with the wind, as many as the sky is covered
-  float n=vnoise(q*.00028)*.6+vnoise(q*.0011)*.4;return 1.-.8*smoothstep(1.02-wx.x,1.14-wx.x,n);}
-float edgeA(vec2 p){vec2 d=min(p-bnd.xy,bnd.zw-p);return smoothstep(0.,1100.,min(d.x,d.y));}
+  float n=(texture(nz,q*.00007).r-.5)*1.1+(texture(nz,q*.00031+.37).g-.5)*.5+.5;return 1.-.8*smoothstep(1.02-wx.x,1.14-wx.x,n);}
+// the data is a rectangle, but the map should not end like one: it dissolves over its outer fifth, rounded and ragged like mist
+float edgeA(vec2 p){vec2 h=(bnd.zw-bnd.xy)*.5,q=abs(p-bnd.xy-h)/h;q*=q;float r=sqrt(sqrt(dot(q,q)));if(r<.6)return 1.;
+  r+=(texture(nz,p*.0000117).r-.5)*.34+(texture(nz,p*.00006).g-.5)*.1;return 1.-smoothstep(.74,.985,r);}
 vec3 fogit(vec3 c,vec3 w){float f=smoothstep(fogR.x,fogR.y,distance(w,cam));return mix(c,bg,f*.9);}
 float spot(vec2 p){float d=distance(p,hit.xy)/hit.z;return exp(-d*d)*hit.w;}
 float ripple(vec2 p){if(clk.z<0.)return 0.;float r=clk.z*clk.w,d=distance(p,clk.xy);return exp(-abs(d-r)/(clk.w*.06))*exp(-clk.z*1.1);}
@@ -58,7 +63,8 @@ in float e;in vec2 g;uniform mat4 PV;uniform ivec2 N;uniform vec2 O;uniform floa
 void main(){int i=gl_VertexID%N.x,j=gl_VertexID/N.x;vec2 xz=O+vec2(float(i),float(j))*C;wv=texture(wt,(xz-rb.xy)/(rb.zw-rb.xy)).r;float y=e<0.?max(e,wv):e;
   wp=vec3(xz.x,y*EX,xz.y);el=e;nr=normalize(vec3(-g.x*EX,1.,-g.y*EX));gl_Position=PV*vec4(wp,1.);}`,
 `#version 300 es
-precision highp float;in vec3 wp;in float el,wv;in vec3 nr;out vec4 o;uniform vec4 hole,tw,sw;uniform vec4 WV[10];uniform float WS[10];${COMMON}
+precision highp float;in vec3 wp;in float el,wv;in vec3 nr;out vec4 o;uniform vec4 hole,tw,sw;uniform vec4 oc;precision highp sampler2DArray;uniform sampler2DArray ow;${COMMON}
+const vec3 PATCH=vec3(${PATCH.map(v=>v.toFixed(2)).join()});
 // tidal current (m/s, + floods into the bay): along the Gate's axis in the strait, spreading out radially beyond it; tw = gate x, z, speed, axis angle
 vec2 tflow(vec2 p){vec2 gp=p-tw.xy,ax=vec2(sin(tw.w),-cos(tw.w));float r=max(length(gp),1.);vec2 rad=dot(gp,ax)>0.?gp/r:-gp/r;
   return normalize(mix(ax,rad,smoothstep(1200.,5000.,r)))*tw.z*pow(clamp(2400./max(r,700.),0.,1.),.85);}
@@ -76,33 +82,44 @@ void main(){
   {vec3 V=normalize(cam-wp);vec2 p=wp.xz,fl=tflow(p),wd=wx.yz;float ws=length(wd),cs=length(fl);
    // ripples carried by the current: two copies of the pattern, half a cycle apart, crossfaded so it can flow without stretching
    float P=14.,f1=fract(tim/P),f2=fract(tim/P+.5),w1=1.-abs(2.*f1-1.);
-   vec2 q1=p-fl*f1*P-wd*f1*P*.6,q2=p-fl*f2*P-wd*f2*P*.6+vec2(37.,91.);
-   float n1=mix(vnoise(q2*.011),vnoise(q1*.011),w1),n2=mix(vnoise(q2*.043),vnoise(q1*.043),w1);
-   float wa=.35+.07*ws;
-   vec3 wn=vec3(((n1-.5)*.5+(n2-.5)*.3)*wa,1.,((mix(vnoise(q2*.013+5.),vnoise(q1*.013+5.),w1))-.5)*.5*wa);
+   vec2 sl=vec2(0.),q1=p-fl*f1*P-wd*f1*P*.6,q2=p-fl*f2*P-wd*f2*P*.6+vec2(37.,91.);
+   float n1=mix(sn(q2*.011),sn(q1*.011),w1),n2=mix(sn(q2*.043),sn(q1*.043),w1);
    // swell off the coast (sw = travel direction, height m, period s) at its deep-water wavelength; surf where it breaks
    float om=smoothstep(tw.x+600.,tw.x-2600.,p.x),H=sw.z;
    if(om*H>.01){float k=6.2832/(1.5613*sw.w*sw.w),ph=dot(p-tw.xy,sw.xy)*k-6.2832/sw.w*tim,aa=1.-smoothstep(.25,.9,fwidth(ph)/6.2832);
      vec2 d2=vec2(sw.x*.978-sw.y*.208,sw.x*.208+sw.y*.978);float ph2=dot(p-tw.xy,d2)*k*1.37-6.2832/(sw.w*.85)*tim+1.7,
-       a2=1.-smoothstep(.25,.9,fwidth(ph2)/6.2832),br=.35+1.1*vnoise(p*.0019+3.);   // a second, crossing train, and crests broken into sets
-     wn.xz+=(sw.xy*cos(ph)*aa+d2*cos(ph2)*a2*.6)*.032*min(H,4.)*om*br;
-     float sz=smoothstep(11.,1.,-el)*step(el,0.);foam+=sz*om*min(1.,H/2.)*(smoothstep(.78,.97,sin(ph))*aa*.8*smoothstep(.32,.62,vnoise(vec2(dot(p,sw.xy)*.004,dot(p,vec2(-sw.y,sw.x))*.011)-vec2(0.,tim*.02)))+.45*smoothstep(2.5,.3,-d));}
+       a2=1.-smoothstep(.25,.9,fwidth(ph2)/6.2832),br=.35+1.1*sn(p*.0019+3.);   // a second, crossing train, and crests broken into sets
+     sl+=(sw.xy*cos(ph)*aa+d2*cos(ph2)*a2*.6)*.05*min(H,4.)*om*br;
+     float sz=smoothstep(11.,1.,-el)*step(el,0.),al=dot(p,vec2(-sw.y,sw.x)),wb=ph+(sn(p*.006)-.5)*1.7+(sn(p*.031)-.5)*.35,cr=fract(wb/6.2832+.75);   // cr: 0 at the crest, rising behind it
+     float set=smoothstep(.42,.72,sn(vec2(al*.0036,floor(wb/6.2832+.75)*1.37)-vec2(0.,tim*.01)));   // which stretch of which wave is breaking
+     foam+=sz*om*min(1.,H/2.)*(set*aa*(smoothstep(0.,.03,cr)*exp(-cr*13.))*1.25+.45*smoothstep(2.5,.3,-d));}
    // tide rips where the current runs hard, streaked along the flow; whitecaps in a strong wind
    {vec2 ax=vec2(sin(tw.w),-cos(tw.w)),px=vec2(-ax.y,ax.x),r1=q1-tw.xy,r2=q2-tw.xy;
-    float st=mix(vnoise(vec2(dot(r2,ax)*.0045,dot(r2,px)*.024)),vnoise(vec2(dot(r1,ax)*.0045,dot(r1,px)*.024)),w1)
-            *mix(vnoise(r2*.0011+7.),vnoise(r1*.0011+7.),w1);
+    float st=mix(sn(vec2(dot(r2,ax)*.0045,dot(r2,px)*.024)),sn(vec2(dot(r1,ax)*.0045,dot(r1,px)*.024)),w1)
+            *mix(sn(r2*.0011+7.),sn(r1*.0011+7.),w1);
     foam+=smoothstep(.36,.6,st)*smoothstep(.6,2.2,cs)*.45*(1.-smoothstep(.3,.9,fwidth(dot(p,px)*.024)));}
    foam+=smoothstep(.8,.93,n2)*smoothstep(6.,13.,ws)*.5;
-   // wind waves, 26 m down to 0.4 m: each fades in once a pixel is a small part of its wavelength (WV: direction, k, phase at the camera)
-   float pf=length(fwidth(p)),gu=.55+.9*vnoise(p*.0045+vec2(tim*.03,-tim*.02));vec2 rp=p-cam.xz,sl=vec2(0.);
-   // wave groups: two slow noise fields swell and calm alternate trains, so no single train runs in regular stripes
-   float gA=vnoise(p*.011+vec2(3.1,tim*.05)),gB=vnoise(p*.017+vec2(-tim*.04,7.7));gA=.3+1.6*gA*gA;gB=.3+1.6*gB*gB;
-   for(int i=0;i<10;i++){float a=1.-smoothstep(.08,.3,pf*WV[i].z*.159);if(a>0.)sl+=WV[i].xy*(cos(dot(rp,WV[i].xy)*WV[i].z+WV[i].w)*WS[i]*a*gu*((i&1)==0?gA:gB));}
-   wn.xz+=sl;wn=normalize(wn);
-   float F=.02+.98*pow(1.-max(dot(wn,V),0.),5.),rs=max(dot(reflect(-L,wn),V),0.);
-   wc=mix(wc,bg*1.12+vec3(.01,.02,.025)*D,clamp(F,0.,1.)*.8);                                  // the sky, more of it at a glancing angle
-   wc+=sunC()*csh(wp.xz)*(pow(rs,40.)*.55+pow(rs,700.)*2.2*(1.-smoothstep(1.,6.,pf)))*D+vec3(.015,.04,.05)*n2*(1.-Nn);
-   foam+=smoothstep(1.2,.1,-d)*(.3+.5*vnoise(p*.4+vec2(tim*.4,0.)))*(1.-smoothstep(2.,6.,pf));      // lapping at the shore, close up
+   // wind waves: three patches of the simulated sea (ocean.js), turned to the wind (oc = its cos, sin, rms slope) and each a
+   // little off it, carried by the current. lost = slope variance too fine for a pixel here, which roughens the surface instead
+   vec2 dx=dFdx(p),dy=dFdy(p);float pf=max(length(dx),length(dy)),lost=.0006,big=0.;
+   float gust=.62+.8*texture(nz,(p-wd*tim*.7)*.00041).r*(.6+.8*texture(nz,(p-wd*tim)*.0023).g),S=oc.z*gust*mix(.45,1.,smoothstep(0.,-3.,d));   // cat's paws; calmer in the shallows
+   for(int i=0;i<3;i++){float an=float(i)*.62-.5,ca=cos(an),sa=sin(an);mat2 M=mat2(oc.x,-oc.y,oc.y,oc.x)*mat2(ca,-sa,sa,ca);   // world -> patch
+     float L=PATCH[i],w=S*(i==0?.55:i==1?.65:.5);vec2 q=p-fl*f1*P,r=p-fl*f2*P,s1=textureGrad(ow,vec3(M*q/L,i),M*dx/L,M*dy/L).rg,s2=textureGrad(ow,vec3(M*r/L+.5,i),M*dx/L,M*dy/L).rg;
+     vec2 v=cs>.02?mix(s2,s1,w1)/sqrt(w1*w1+(1.-w1)*(1.-w1)):s1;
+     sl+=v*M*w;if(i==0)big=dot(v,vec2(-1.,0.));lost+=w*w*smoothstep(L*.004,L*.16,pf);}
+   vec3 wn=normalize(vec3(-sl.x,1.,-sl.y));float nv=max(dot(wn,V),.02),sg=sqrt(lost);
+   float F=.02+.98*pow(1.-nv,5.*exp(-2.69*sg))/(1.+22.7*pow(sg,1.5));
+   vec3 rd=reflect(-V,wn);float up=clamp(abs(rd.y),0.,1.);
+   vec3 skyc=mix(bg*1.7+vec3(.24,.3,.31)*D,bg*.8+vec3(.03,.08,.11)*D,pow(up,.45));                    // bright at the horizon, deeper overhead
+   wc+=vec3(.02,.105,.105)*D*csh(p)*(.35+1.6*clamp(dot(sl,normalize(V.xz+1e-4))*-.9+.12,0.,.8))*(1.-F);   // light through the faces turned to us
+   wc=mix(wc,skyc,F);
+   vec3 h=normalize(L+V);float hy=dot(h,vec3(0.,1.,0.)),ndh=max(dot(h,wn),.05),t2=(1.-ndh*ndh)/(ndh*ndh),r2=lost*.5+.0012;
+   wc+=sunC()*csh(p)*D*min(exp(-t2/(2.*r2))/(6.2832*r2*pow(ndh,4.))*(.02+.98*pow(1.-max(dot(h,V),0.),5.))/(4.*nv)*.55,2.2);        // sun glitter
+   // foam is streaks and bubbles up close, not a flat tint
+   vec2 fr=vec2(p.x*.8-p.y*.6,p.x*.6+p.y*.8);float ft=(texture(nz,p*.0063).b-.5)*.8+(texture(nz,fr*.0271+n1*.06).a-.5)*.8+(texture(nz,p.yx*.117-tim*.004).g-.5)*.5+.53;
+   foam+=smoothstep(7.,14.,ws)*smoothstep(.9,2.4,big+n2)*.8*(1.-smoothstep(2.,30.,pf));
+   foam*=mix(smoothstep(.4,.68,ft)*1.5,1.,smoothstep(1.5,14.,pf));
+   foam+=smoothstep(1.3,.1,-d)*smoothstep(.45,.75,ft+.18*sin(tim*.8+n1*9.))*(1.-smoothstep(2.,8.,pf));      // lapping at the shore, close up
    wc=mix(wc,vec3(.86,.93,.93)*(vec3(.45)+.6*D*sunC())*mix(1.,.3,Nn),clamp(foam,0.,1.)*smoothstep(0.,-.4,d));}
   float fw=max(fwidth(el),1e-3);float lm=smoothstep(-fw,fw,d);
   vec3 c=mix(wc,lc,lm);
@@ -113,7 +130,7 @@ void main(){
   vec3 col=mix(mix(INK,vec3(.4,.66,.7),Nn),ACC,clamp(s*1.2+r,0.,1.));
   c=mix(c,col,a*(1.-.4*Nn*(1.-s)));
   c=fogit(c,wp);o=vec4(mix(bg,c,edgeA(wp.xz)),1.);}`,
-['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','N','O','C','EX','hole','wt','rb','tw','sw','WV','WS']);
+['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','N','O','C','EX','hole','wt','rb','tw','sw','oc','ow']);
 
 // buildings: Int16 x4 = x*2, z*2, base*4, height*4 (0 on the bottom ring)
 const B=prog(`#version 300 es
@@ -206,7 +223,7 @@ void main(){vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cam-wp)<0.)n=-n;
     c=mix(c,vec3(1.,.84,.58)*.85,Nn*.85);}                                   // cabins lit at night
   if(k==6)c=mix(vec3(1.,.8,.5)*.75,vec3(1.,.93,.72)*1.5,Nn);
   if(k==7)c=mix(vec3(.55,.07,.05),vec3(1.,.14,.08)*1.3,Nn);
-  o=vec4(fogit(c,wp),al);}`,
+  o=vec4(fogit(c,wp),al*edgeA(wp.xz));}`,
 ['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','EX']);
 // fog: camera-facing soft puffs, instanced. a = x, y, z, size; b = alpha, seed
 const FG=prog(`#version 300 es
@@ -214,8 +231,9 @@ in vec2 q;in vec4 a;in vec3 b;uniform mat4 PV;uniform vec3 cR,cU;uniform float E
 void main(){uv=q;al=b.x;sd=b.y;gy=b.z*EX;vec3 c=vec3(a.x,a.y*EX,a.z);wp=c+(cR*q.x+cU*q.y*.34)*a.w;gl_Position=PV*vec4(wp,1.);}`,
 `#version 300 es
 precision highp float;in vec2 uv;in float al,sd,gy;in vec3 wp;out vec4 o;uniform vec3 fcol;${COMMON}
-void main(){float r=length(uv);if(r>1.)discard;float n=vnoise(uv*2.3+sd*17.)*.6+vnoise(uv*5.1+sd*9.+tim*.06)*.4;
-  float m=smoothstep(1.,.2,r)*smoothstep(.22,.72,n)*smoothstep(gy,gy+45.,wp.y);o=vec4(fcol,m*al*edgeA(wp.xz));}`,
+void main(){float r=length(uv);if(r>1.)discard;vec2 q=uv*vec2(.2,.1)+sd*vec2(7.3,3.1);q+=(texture(nz,q*.6+tim*.0015).rg-.5)*.16;   // stirred, so it curls
+  float n=texture(nz,q+tim*.002).b*.68+texture(nz,q*3.7-tim*.004).a*.32;
+  float m=smoothstep(1.,.1,r)*smoothstep(.36,.68,n)*smoothstep(gy,gy+45.,wp.y);o=vec4(fcol,m*al*edgeA(wp.xz));}`,
 ['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','EX','cR','cU','fcol']);
 
 // fog deck: one sheet per layer across the region; the depth test lets hills and towers taller than the deck stand out of it
@@ -224,9 +242,14 @@ in vec2 q;uniform mat4 PV;uniform vec4 rb;uniform float hy,EX;out vec3 wp;out ve
 void main(){uv=q*.5+.5;wp=vec3(mix(rb.x,rb.z,uv.x),hy*EX,mix(rb.y,rb.w,uv.y));gl_Position=PV*vec4(wp,1.);}`,
 `#version 300 es
 precision highp float;in vec3 wp;in vec2 uv;out vec4 o;uniform sampler2D ft;uniform vec3 fcol;uniform float lay,la;${COMMON}
-void main(){float f=texture(ft,uv).r;if(f<.02)discard;vec2 p=wp.xz-wx.yz*tim;
-  float n=vnoise(p*.00042+lay*7.3)*.5+vnoise(p*.0015+lay*3.1)*.32+vnoise(p*.0055+lay*1.7)*.18,th=1.08-f*.95;
-  float a=smoothstep(th-.12,th+.1,n)*la*edgeA(wp.xz);if(a<.004)discard;
+// the weather field is a 1.5 km grid: cubic B-spline filtering, or its cells show as facets
+float field(vec2 u){vec2 S=vec2(textureSize(ft,0)),x=u*S-.5,f=fract(x);x-=f;vec2 f2=f*f,f3=f2*f,w0=(1.-f)*(1.-f)*(1.-f)/6.,w1=(4.-6.*f2+3.*f3)/6.,w3=f3/6.,w2=1.-w0-w1-w3,
+  a=w0+w1,b=w2+w3,p0=(x-.5+w1/a)/S,p1=(x+1.5+w3/b)/S;
+  return (texture(ft,p0).r*a.x+texture(ft,vec2(p1.x,p0.y)).r*b.x)*a.y+(texture(ft,vec2(p0.x,p1.y)).r*a.x+texture(ft,p1).r*b.x)*b.y;}
+void main(){float f=field(uv);if(f<.02)discard;vec2 p=wp.xz-wx.yz*tim;
+  p+=(texture(nz,p*.00013+tim*.0002).rg-.5)*1500.+(texture(nz,p*.0009-tim*.0006).ba-.5)*190.;   // stirred, so banks curl and fray
+  float n=((texture(nz,p*.0000931+lay*.13).r-.5)*.62+(texture(nz,p*.00047+lay*.29).g-.5)*.4+(texture(nz,p*.0031+lay*.41).b-.5)*.2+(texture(nz,p*.017).a-.5)*.08)*1.15+.5,th=1.08-f*.95;
+  float a=smoothstep(th-.14,th+.13,n)*la*edgeA(wp.xz);if(a<.004)discard;
   vec3 c=fcol*mix(.8,1.04,lay)+vec3(.24,.15,.07)*nightF()*(1.-lay*.5);    // brighter on top; city light glowing up through it at night
   o=vec4(fogit(c,wp),a);}`,
 ['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','EX','rb','hy','ft','fcol','lay','la']);
@@ -368,11 +391,12 @@ const FLMAX=120,FLTR=45;   // live aircraft: at most 120 shown, 45 trail samples
 const PLM=(()=>{const T=[],quad=(a,b,c,d)=>T.push(...a,...b,...c,...a,...c,...d);
   const tube=(cx,cy,R,N)=>{const ring=([z,r,y])=>[...Array(N)].map((_,k)=>{const a=k/N*Math.PI*2;return[cx+Math.cos(a)*r,cy+y+Math.sin(a)*r*.95,z]});
     for(let i=0;i+1<R.length;i++){const A=ring(R[i]),B=ring(R[i+1]);for(let k=0;k<N;k++){const k2=(k+1)%N;quad(A[k],A[k2],B[k2],B[k])}}};
-  tube(0,0,[[.5,0,0],[.43,.032,-.004],[.32,.05,0],[-.28,.05,.004],[-.43,.028,.02],[-.5,.006,.03]],7);
+  tube(0,0,[[.5,.002,-.008],[.494,.013,-.007],[.478,.025,-.006],[.45,.037,-.004],[.41,.046,-.001],[.36,.05,0],[-.2,.05,0],[-.3,.044,.006],[-.4,.029,.018],[-.47,.013,.028],[-.5,.005,.032]],14);
   for(const s of[1,-1]){
-    quad([s*.04,-.012,.1],[s*.5,.02,-.15],[s*.5,.02,-.21],[s*.04,-.012,-.13]);      // wing, swept back
+    for(const y of[.006,-.006])quad([s*.03,-.016+y,.12],[s*.47,.018+y*.3,-.15],[s*.47,.018+y*.3,-.195],[s*.03,-.016+y,-.1]);
+    quad([s*.47,.018,-.15],[s*.5,.06,-.19],[s*.5,.06,-.212],[s*.47,.018,-.195]);      // wing, swept back
     quad([s*.03,.018,-.36],[s*.19,.03,-.45],[s*.19,.03,-.5],[s*.03,.018,-.47]);     // tailplane
-    tube(s*.17,-.045,[[.1,.006,0],[.08,.026,0],[-.04,.024,0],[-.06,.012,0]],5)}     // engine pod
+    tube(s*.17,-.045,[[.092,.018,0],[.096,.024,0],[.08,.027,0],[.02,.027,0],[-.03,.02,0],[-.05,.011,0],[-.065,.002,0]],10)}     // engine pod
   quad([0,.04,-.3],[0,.21,-.44],[0,.21,-.5],[0,.03,-.48]);                          // fin
   return new Float32Array(T)})();
 const PLN=PLM.length/3,plI=new Float32Array(FLMAX*8),plVao=gl.createVertexArray();gl.bindVertexArray(plVao);
@@ -476,7 +500,7 @@ async function pollWater(){const get=u=>fetch(u).then(r=>r.ok?r.json():null).cat
   try{const r=await fetch('/water/swell.txt');if(r.ok){const tx=await r.text(),h=/Swell:\s*([\d.]+)\s*ft/.exec(tx),pe=/Swell:[\s\S]*?Period:\s*([\d.]+)/.exec(tx),dr=/Swell:[\s\S]*?Direction:\s*([A-Z]+)/.exec(tx);
     if(h)WA.sw={h:+h[1]*.3048,t:pe?+pe[1]:12,dir:dr&&CMP[dr[1]]!=null?CMP[dr[1]]:270}}}catch(e){}
   WA.ok=1}
-const WSP=[0,.5,-.45,.9,-.8,.25,-.3,1.2,-1.1,.7],WSF=[1,1,.95,.9,.85,.8,.75,.7,.62,.55],WVa=new Float32Array(40),WSa=new Float32Array(10);
+const OCN=makeOcean(gl,2,coarse?64:128);let ocK=0;   // unit 2
 let wtT=0;const tideEl=document.getElementById('tide');
 function stepWater(now){if(now-wtT<3000)return;wtT=now;const t=Date.now(),pts=[];
   for(const st of TST){const v=tideAt(st,t);if(v!=null)pts.push([st.x,st.z,v-st.msl])}if(!pts.length)return;
@@ -517,28 +541,57 @@ const SHOTM=SHOT.map(s=>{if(!s.m)return s;const o={...s,...s.m};o.t=toXZ(...o.ll
 const secs=[...document.querySelectorAll('main section')],navA=[...document.querySelectorAll('nav.top ul a')];
 const ring=document.getElementById('ring'),rl=ring.querySelector('span'),hudLL=document.getElementById('ll'),hudAlt=document.getElementById('alt'),hudHdg=document.getElementById('hdg'),exBtn=document.getElementById('ex');
 let EX=1.5,exT=1.5;exBtn.onclick=()=>{exT=exT>1.2?1:1.5;exBtn.textContent=exT>1.2?'vertical ×1.5':'true scale ×1'};
-let W,Hh,asp,dpr;function size(){dpr=Math.min(devicePixelRatio||1,coarse?1.5:1.75);W=innerWidth;Hh=innerHeight;cv.width=W*dpr|0;cv.height=Hh*dpr|0;gl.viewport(0,0,cv.width,cv.height);asp=W/Hh}
+let W,Hh,asp,dpr,retro=false;function size(){dpr=retro?200/Math.min(innerWidth,innerHeight):Math.min(devicePixelRatio||1,coarse?1.5:1.75);W=innerWidth;Hh=innerHeight;cv.width=W*dpr|0;cv.height=Hh*dpr|0;gl.viewport(0,0,cv.width,cv.height);asp=W/Hh}
 size();addEventListener('resize',size);
+// up up down down left right left right b a: the map as a handheld would have drawn it (200 px across, four shades). Again to leave.
+{const KC=['arrowup','arrowup','arrowdown','arrowdown','arrowleft','arrowright','arrowleft','arrowright','b','a'];let ki=0;
+ addEventListener('keydown',e=>{const k=e.key.toLowerCase();ki=k===KC[ki]?ki+1:k===KC[0]?(ki===2?2:1):0;
+   if(ki===KC.length){ki=0;retro=!retro;document.documentElement.classList.toggle('retro',retro);size()}})}
 const FOV=.78;
 function persp(f,a,n,fa,lx,ly){const t=1/Math.tan(f/2);return[t/a,0,0,0,0,t,0,0,-lx,-ly,(fa+n)/(n-fa),-1,0,0,2*fa*n/(n-fa),0]}
 function mm(a,b){const o=new Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o}
 const ms={x:0,y:0,sx:0,sy:0,on:0},cs={x:0,y:0};let azOff=0,drag=null,clk=[0,0,-1,1],clkT=-99,hit=[0,0],pres=0,cur=null;
 // explore: full screen, page text hidden, camera under the visitor's control (drag pans, right/shift-drag turns and tilts,
 // wheel or pinch zooms, two-finger twist turns). `free` replaces the scroll-driven shot while it is set.
-let free=null;const PTR=new Map(),xBtn=document.getElementById('explore'),xLbl=xBtn?.querySelector('span');
-const clampF=()=>{free.d=Math.max(70,Math.min(130000,free.d));free.pt=Math.max(8,Math.min(88,free.pt));
+let free=null,fol=null;   // fol: what the camera follows in explore mode: {p: hex} a plane, {v: key} a transit vehicle
+const PTR=new Map(),xBtn=document.getElementById('explore'),xLbl=xBtn?.querySelector('span');
+const clampF=()=>{free.d=Math.max(70,Math.min(105000,free.d));free.pt=Math.max(8,Math.min(88,free.pt));
   free.tx=Math.max(bnd[0]-6000,Math.min(bnd[2]+6000,free.tx));free.tz=Math.max(bnd[1]-6000,Math.min(bnd[3]+6000,free.tz))};
-function panF(dx,dy){const u=free.d*2*Math.tan(FOV/2)/Hh,h=free.hd*Math.PI/180,s=1/Math.max(Math.sin(free.pt*Math.PI/180),.45);
+const folPos=()=>{if(!fol)return null;if(fol.p){const o=FL.get(fol.p);return o&&[o.dx,o.dy,o.dz]}const v=TV.get(fol.v);return v&&v.cx!=null?[v.cx,v.cy+2,v.cz]:null};
+function follow(f){fol=f;const q=folPos();if(!q){fol=null;return}fol.off=[camS.tx-q[0],camS.ty-q[1],camS.tz-q[2]];fol.at=0;
+  free.d=Math.min(free.d,f.p?900:700);free.pt=f.p?Math.min(free.pt,28):Math.max(free.pt,55);card()}   // for a bus, looking down into its street
+function unfollow(){if(!fol)return;fol=null;hlN=0;card()}
+// the card: what the followed thing is and where it is going
+const cardEl=document.getElementById('card'),OCC=['','Many seats','A few seats','Standing room','Packed','Full'];let hlN=0;
+if(cardEl)cardEl.querySelector('button').onclick=unfollow;
+function card(){if(!cardEl)return;let h='',o=fol&&(fol.p?FL.get(fol.p):TV.get(fol.v));document.body.classList.toggle('following',!!o);if(!o){cardEl.hidden=true;return}
+  const row=(k,v)=>v?`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`:'';
+  if(fol.p){const f=o.fix,rt=route(f.cs);h=`<b>${esc(f.cs)}</b>${rt?`<p>${esc(rt.cities)}</p>`:''}<dl>${row('route',rt&&rt.codes)}${row('aircraft',f.desc||f.type)}${row('operator',f.op)}${row('altitude',f.gnd?'on the ground':f.ft.toLocaleString('en-US')+' ft'+(f.vy>1.5?' ↑':f.vy<-1.5?' ↓':''))}${row('speed',f.kt+' kt')}${row('tail',f.reg)}</dl>`}
+  else if(o.u){const now=Date.now()/1000+o.off,nx=o.u.filter(q=>q[2]>=now).slice(0,4);h=`<i style="background:rgb(${o.c.map(c=>Math.round(c*255))})"></i><b>${esc(o.name)}</b><p>to ${esc(o.dest)}</p><dl>${nx.map(q=>{const m=Math.round((q[1]-now)/60);return row(q[1]<=now?'at':m?m+' min':'now',BT.st[q[0]][2])}).join('')}</dl>`}
+  else{const l=o.line,n=[...TV.values()].filter(v=>v.ag===o.ag&&v.route===o.route&&!v.gone).length,s=Math.max(0,Math.round(Date.now()/1000-skew-o.ts));
+    h=`<i style="background:rgb(${o.c.map(c=>Math.round(c*255))})"></i><b>${esc(o.name)}</b>${l&&l.to?`<p>to ${esc(l.to)}</p>`:''}<dl>${row('from',l&&l.from)}${row('speed',o.sp>.5?Math.round(o.sp*2.237)+' mph':'stopped')}${row('on board',OCC[o.occ])}${row('vehicle',o.vid)}${o.route?row('running',n+' on this route'):''}${row('last heard',s<90?s+' s ago':Math.round(s/60)+' min ago')}</dl>`}
+  cardEl.querySelector('div').innerHTML=h;cardEl.hidden=false;highlight(o)}
+// the followed vehicle's whole route, lit up on the map
+const hlVao=gl.createVertexArray(),hlBuf=gl.createBuffer();let hlKey=null,hlCol=[1,1,1];
+{gl.bindVertexArray(hlVao);gl.bindBuffer(gl.ARRAY_BUFFER,hlBuf);const l=gl.getAttribLocation(LN.p,'a');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.FLOAT,false,0,0)}
+function highlight(v){if(fol.p){hlN=0;return}const pt=v.u&&v.pat&&v.pat.p,k=fol.v+'|'+(pt?pt.n:v.route)+'|'+(v.line?v.line.to:'');if(k===hlKey&&hlN)return;hlKey=k;const gs=[];
+  if(pt)for(let i=1;i<pt.q.length;i++){const g=BT.seg[pt.q[i-1]+'>'+pt.q[i]];if(g)gs.push([g,.95])}
+  else{const Ls=linesOf(v.ag,v.route)||[];for(const l of Ls)gs.push([l.g,v.line&&l.to===v.line.to?.95:.3])}
+  const V=[];for(const[g,al]of gs)for(let q=1;q<g.P.length;q++){const[ax,az]=g.P[q-1],[bx,bz]=g.P[q],n=Math.max(1,Math.ceil(Math.hypot(bx-ax,bz-az)/30));
+    for(let e=0;e<n;e++)for(const u of[e/n,(e+1)/n]){const x=ax+(bx-ax)*u,z=az+(bz-az)*u;V.push(x,(v.ferry?wtr(x,z):deckAt(x,z)??land(x,z))+4,z,al)}}
+  hlN=V.length/4;hlCol=v.c.map(c=>Math.min(1,c*1.1+.08));gl.bindBuffer(gl.ARRAY_BUFFER,hlBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(V),gl.DYNAMIC_DRAW)}
+function panF(dx,dy){unfollow();const u=free.d*2*Math.tan(FOV/2)/Hh,h=free.hd*Math.PI/180,s=1/Math.max(Math.sin(free.pt*Math.PI/180),.45);
   free.tx+=(-Math.cos(h)*dx+Math.sin(h)*dy*s)*u;free.tz+=(-Math.sin(h)*dx-Math.cos(h)*dy*s)*u;clampF()}
 function enterExplore(){if(free||!camS)return;free={tx:camS.tx,tz:camS.tz,ty:camS.ty,hd:camS.hd+azOff,pt:camS.pt,d:camS.d,fo:null};azOff=0;
   document.body.classList.add('explore');dispatchEvent(new Event('scroll'));xBtn.setAttribute('aria-pressed','true');xLbl.textContent='Back to the page';
   const el=document.documentElement;if(el.requestFullscreen&&!document.fullscreenElement)el.requestFullscreen({navigationUI:'hide'}).catch(()=>{})}
-function exitExplore(){if(!free)return;free=null;PTR.clear();document.body.classList.remove('explore');dispatchEvent(new Event('scroll'));xBtn.setAttribute('aria-pressed','false');xLbl.textContent='Explore the map';
+function exitExplore(){if(!free)return;unfollow();free=null;PTR.clear();document.body.classList.remove('explore');dispatchEvent(new Event('scroll'));xBtn.setAttribute('aria-pressed','false');xLbl.textContent='Explore the map';
   if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}
+if(import.meta.env.DEV)window.__topo={goto:o=>{if(!free)enterExplore();Object.assign(free,o);Object.assign(camS,o)},live:v=>live=v,tod:v=>{TEL.fill(v)},get TV(){return TV},get FL(){return FL},follow:f=>follow(f)};   // dev only: put the camera somewhere for a screenshot
 if(xBtn){xBtn.hidden=false;xBtn.onclick=()=>free?exitExplore():enterExplore()}
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&free)exitExplore()});
 addEventListener('keydown',e=>{if(!free)return;const k=e.key,st=e.shiftKey?240:90;
-  if(k==='Escape'){exitExplore();e.preventDefault();return}if(k==='ArrowLeft')panF(st,0);else if(k==='ArrowRight')panF(-st,0);else if(k==='ArrowUp')panF(0,st);else if(k==='ArrowDown')panF(0,-st);
+  if(k==='Escape'){fol?unfollow():exitExplore();e.preventDefault();return}if(k==='ArrowLeft')panF(st,0);else if(k==='ArrowRight')panF(-st,0);else if(k==='ArrowUp')panF(0,st);else if(k==='ArrowDown')panF(0,-st);
   else if(k==='+'||k==='=')free.d*=.8;else if(k==='-'||k==='_')free.d*=1.25;else if(k==='q'||k==='Q')free.hd-=8;else if(k==='e'||k==='E')free.hd+=8;else return;
   clampF();e.preventDefault()});
 cv.addEventListener('wheel',e=>{if(!free)return;e.preventDefault();free.d*=Math.exp(Math.max(-60,Math.min(60,e.deltaY))*.004);clampF()},{passive:false});
@@ -556,7 +609,9 @@ addEventListener('pointermove',e=>{ms.sx=e.clientX;ms.sy=e.clientY;ms.x=e.client
     return}
   if(drag&&e.pointerType!=='touch'){const dx=e.clientX-drag.x;if(Math.abs(dx)>4){drag.moved=1;cv.classList.add('drag')}azOff=drag.a-dx*.25}});
 addEventListener('pointercancel',e=>{PTR.delete(e.pointerId)});
-addEventListener('pointerup',e=>{if(free){PTR.delete(e.pointerId);if(PTR.size===2&&drag)drag.pr=pair();if(PTR.size)return}if(drag&&!drag.moved&&pres>.3){clk=[hit[0],hit[1],0,cur?cur.d*.35:1000];clkT=performance.now()/1000}drag=null;cv.classList.remove('drag')});
+addEventListener('pointerup',e=>{if(free){PTR.delete(e.pointerId);if(PTR.size===2&&drag)drag.pr=pair();if(PTR.size)return;if(drag&&!drag.moved&&e.button===0){const o=planeAt(e.clientX,e.clientY),v=o?null:transitAt(e.clientX,e.clientY);
+    if(o||v){follow(o?{p:[...FL].find(q=>q[1]===o)[0]}:{v:v.k});drag=null;cv.classList.remove('drag');return}}}
+  if(drag&&!drag.moved&&pres>.3){clk=[hit[0],hit[1],0,cur?cur.d*.35:1000];clkT=performance.now()/1000}drag=null;cv.classList.remove('drag')});
 document.addEventListener('pointerleave',()=>ms.on=0);
 let lastScroll=scrollY;addEventListener('scroll',()=>{lastScroll=scrollY},{passive:true});
 {const atop=()=>document.body.classList.toggle('atop',scrollY<innerHeight*.35);atop();addEventListener('scroll',atop,{passive:true})}
@@ -678,16 +733,20 @@ function buildFar(){
 // ---------- streets: every road in the region, motorway to residential (tools/topo/streets.py) ----------
 // line strips with primitive restart, one vertex per point (long segments split so they follow the terrain); a = x, y, z, alpha
 let stVao=null,stR=[];
+const BH=new Map();
+// height of the modelled bridge deck over the water at a point, or null
+function deckAt(x,z){if(elevA(x,z)>.5)return null;const sg=BH.get(Math.floor(x/200)*100003+Math.floor(z/200));if(!sg)return null;
+  for(let i=0;i<sg.length;i+=6){const ax=sg[i],az=sg[i+1],dx=sg[i+2]-ax,dz=sg[i+3]-az,t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz+1e-9)));
+    if(Math.hypot(ax+dx*t-x,az+dz*t-z)<30)return sg[i+4]+(sg[i+5]-sg[i+4])*t}return null}
 async function buildStreets(){let u;try{const r=await fetch('/topo/streets.gz');if(!r.ok)return;
     u=new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}catch(e){return}
   const n=new DataView(u.buffer).getUint32(0,true),rk=u.subarray(4,4+n),o2=4+n+(n%2),cnt=new Uint16Array(u.buffer,o2,n),cd=new Int16Array(u.buffer,o2+n*2);
   const LV=[.5,.4,.3,.2],nr=coarse?3:4,P=[[],[],[],[]],I=[[],[],[],[]],nv=[0,0,0,0];let c=0;
   // the modelled bridge decks (fixed-height lanes), hashed on a 200 m grid: street lines over water along them are hidden,
   // or they would lie on the water under each bridge
-  const BH=new Map();for(const Ln of LANES){if(!Ln.y)continue;for(let i=0;i+1<Ln.c.length;i++){const ax=Ln.p[i*3],az=Ln.p[i*3+1],bx=Ln.p[i*3+3],bz=Ln.p[i*3+4];
-    for(let gx=Math.floor((Math.min(ax,bx)-40)/200);gx<=Math.floor((Math.max(ax,bx)+40)/200);gx++)for(let gz=Math.floor((Math.min(az,bz)-40)/200);gz<=Math.floor((Math.max(az,bz)+40)/200);gz++){const k=gx*100003+gz;if(!BH.has(k))BH.set(k,[]);BH.get(k).push(ax,az,bx,bz)}}}
-  const onDeck=(x,z)=>{if(elevA(x,z)>.5)return 0;const sg=BH.get(Math.floor(x/200)*100003+Math.floor(z/200));if(!sg)return 0;
-    for(let i=0;i<sg.length;i+=4){const ax=sg[i],az=sg[i+1],dx=sg[i+2]-ax,dz=sg[i+3]-az,t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz+1e-9)));if(Math.hypot(ax+dx*t-x,az+dz*t-z)<30)return 1}return 0};
+  for(const Ln of LANES){if(!Ln.y)continue;for(let i=0;i+1<Ln.c.length;i++){const ax=Ln.p[i*3],az=Ln.p[i*3+1],bx=Ln.p[i*3+3],bz=Ln.p[i*3+4];
+    for(let gx=Math.floor((Math.min(ax,bx)-40)/200);gx<=Math.floor((Math.max(ax,bx)+40)/200);gx++)for(let gz=Math.floor((Math.min(az,bz)-40)/200);gz<=Math.floor((Math.max(az,bz)+40)/200);gz++){const k=gx*100003+gz;if(!BH.has(k))BH.set(k,[]);BH.get(k).push(ax,az,bx,bz,Ln.p[i*3+2],Ln.p[i*3+5])}}}
+  const onDeck=(x,z)=>deckAt(x,z)!=null;
   for(let w=0;w<n;w++){const r=rk[w],m=cnt[w];if(r>=nr){c+=m*2;continue}const p=P[r],ix=I[r],al=LV[r];let x=0,z=0,px=0,pz=0;
     for(let k=0;k<m;k++){x+=cd[c++]*2;z+=cd[c++]*2;
       if(k){const L=Math.hypot(x-px,z-pz),step=inTile(x,z)?30:90,sub=Math.ceil(L/step);for(let q=1;q<sub;q++){const ax=px+(x-px)*q/sub,az=pz+(z-pz)*q/sub;p.push(ax,land(ax,az)+2.5,az,onDeck(ax,az)?0:al);ix.push(nv[r]++)}}
@@ -726,7 +785,7 @@ function mkIndex(X,Z,E){const n=X.length,o=new Uint32Array(GW*GH+1);
     if(i1-i0>20||j1-j0>20)return;for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++)f(j*GW+i)};
   for(let k=0;k<n-1;k++)if(!E[k])cells(k,c=>o[c+1]++);
   for(let c=0;c<GW*GH;c++)o[c+1]+=o[c];const fill=o.slice(0,GW*GH),L=new Uint32Array(o[GW*GH]);
-  for(let k=0;k<n-1;k++)if(!E[k])cells(k,c=>{L[fill[c]++]=k});return{X,Z,o,L}}
+  for(let k=0;k<n-1;k++)if(!E[k])cells(k,c=>{L[fill[c]++]=k});return{X,Z,E,o,L}}
 function nearSeg(ix,x,z,R,hd,ok){const i0=Math.max(0,Math.floor((x-R-GX0)/GS)),i1=Math.min(GW-1,Math.floor((x+R-GX0)/GS)),
     j0=Math.max(0,Math.floor((z-R-GZ0)/GS)),j1=Math.min(GH-1,Math.floor((z+R-GZ0)/GS)),{X,Z,o,L}=ix;
   let best=-1,bs=1e9,bx=0,bz=0,bu=0;
@@ -736,13 +795,52 @@ function nearSeg(ix,x,z,R,hd,ok){const i0=Math.max(0,Math.floor((x-R-GX0)/GS)),i
     const sc=hd==null?d:d+(1-Math.abs(Math.sin(hd)*dx-Math.cos(hd)*dz)/Math.sqrt(l2))*R*.7;
     if(sc<bs){bs=sc;best=k;bx=px;bz=pz;bu=u}}}
   return best<0?null:{k:best,x:bx,z:bz,u:bu}}
-// a bus: onto the nearest street running its way
-function snapStreet(x,z,hd){const r=SIX&&nearSeg(SIX,x,z,24,hd);if(!r)return null;const{X,Z}=SIX,k=r.k;let h=Math.atan2(X[k+1]-X[k],-(Z[k+1]-Z[k]));
-  if(hd!=null&&Math.cos(h-hd)<0)h+=Math.PI;return{x:r.x,z:r.z,h}}
-// a train or streetcar: onto its own system's track; returns the line, the distance along it and which way it runs
-function snapRail(x,z,hd,sys,pd){const r=RIX&&nearSeg(RIX,x,z,45,hd,k=>sys.includes(RL[RID[k]].sys));if(!r)return null;
-  const ln=RL[RID[r.k]],kk=r.k-ln.base,g=ln.g,{X,Z}=RIX,h=Math.atan2(X[r.k+1]-X[r.k],-(Z[r.k+1]-Z[r.k]));
-  return{g,s:g.L[kk]+r.u*(g.L[kk+1]-g.L[kk]),dir:hd!=null?(Math.cos(h-hd)<0?-1:1):(pd||1)}}
+// Vehicles report every half minute or so, 10-30 s late. Between reports one keeps moving, but only ever along a path: its
+// route's own line where we have it (lines.json), else the street or track it is on, followed way to way.
+const hdOf=(dx,dz)=>Math.atan2(dx,-dz);
+// the way that best carries on from the end of another: within 6 m of p, turning less than ~70 degrees
+function nextWay(ix,x,z,hx,hz,ok){const{X,Z,o,L}=ix,i=Math.floor((x-GX0)/GS),j=Math.floor((z-GZ0)/GS);if(i<0||j<0||i>=GW||j>=GH)return null;let best=null,bs=.35;
+  const c=j*GW+i;for(let q=o[c];q<o[c+1];q++){const k=L[q];if(ok&&!ok(k))continue;const ax=X[k],az=Z[k],dx=X[k+1]-ax,dz=Z[k+1]-az,l=Math.hypot(dx,dz);if(!l)continue;
+    const u=((x-ax)*dx+(z-az)*dz)/(l*l),v=Math.max(0,Math.min(1,u)),d=Math.hypot(ax+dx*v-x,az+dz*v-z);if(d>6)continue;const dt=(dx*hx+dz*hz)/l;
+    if(dt-d*.02>bs&&(1-v)*l>1){bs=dt-d*.02;best={i:k+1,dir:1}}if(-dt-d*.02>bs&&v*l>1){bs=-dt-d*.02;best={i:k,dir:-1}}}
+  return best}
+function walk(ix,k,x,z,dir,dist,ok){const{X,Z,E}=ix,P=[];let i=dir>0?k+1:k,px=x,pz=z,L=0,hx=(X[k+1]-X[k])*dir,hz=(Z[k+1]-Z[k])*dir;{const l=Math.hypot(hx,hz)||1;hx/=l;hz/=l}
+  for(let n=0;n<300;n++){const nx=X[i],nz=Z[i],d=Math.hypot(nx-px,nz-pz);
+    if(d>.5){if(L+d>=dist){const u=(dist-L)/d;P.push([px+(nx-px)*u,pz+(nz-pz)*u]);return P}P.push([nx,nz]);hx=(nx-px)/d;hz=(nz-pz)/d;L+=d;px=nx;pz=nz}
+    if(dir>0?!E[i]:i>0&&!E[i-1]){i+=dir;continue}
+    const c=nextWay(ix,px,pz,hx,hz,ok);if(!c)return P;i=c.i;dir=c.dir}
+  return P}
+const mkPath=P=>{const L=[0];for(let k=1;k<P.length;k++)L.push(L[k-1]+Math.hypot(P[k][0]-P[k-1][0],P[k][1]-P[k-1][1]));return{P,L,len:L[L.length-1]}};
+// nearest point on a path: s = metres along it, d = metres off it; with a heading, only stretches running that way
+function onPath(g,x,z,R,hd){let best=null,bs=1e9;const P=g.P;for(let k=1;k<P.length;k++){const[ax,az]=P[k-1],dx=P[k][0]-ax,dz=P[k][1]-az,l=Math.hypot(dx,dz);if(!l)continue;
+    if(Math.min(ax,ax+dx)-R>x||Math.max(ax,ax+dx)+R<x||Math.min(az,az+dz)-R>z||Math.max(az,az+dz)+R<z)continue;
+    const u=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(l*l))),d=Math.hypot(ax+dx*u-x,az+dz*u-z);if(d>R)continue;
+    const c=hd==null?1:(Math.sin(hd)*dx-Math.cos(hd)*dz)/l;if(c<.3)continue;const sc=d+(1-c)*25;if(sc<bs){bs=sc;best={s:g.L[k-1]+u*l,d,sc}}}
+  return best}
+let LNS=null;const lineCache=new Map();
+function linesOf(ag,route){const A=LNS&&LNS[ag];if(!A||!route)return null;const k=ag+':'+route;let r=lineCache.get(k);if(r!==undefined)return r;
+  const only=Object.keys(A).length===1?Object.keys(A)[0]:null,nm=route.toUpperCase(),key=[route,nm,nm.replace(/^0+/,''),route.replace(/ Line$/,'')].find(q=>A[q])||Object.keys(A).find(q=>q.toUpperCase()===nm)||only;
+  r=key?A[key].map(v=>({from:v[0],to:v[1],g:poly(v,2)})):null;lineCache.set(k,r);return r}
+// the path for a fresh report: {g, s, line}, or null when it is on no street we know (a yard, a car park): then it stays where it says
+function matchPath(v,x,z,hd,reach){const C=v.cons,bus=C.m===0,Ls=linesOf(v.ag,v.route);let b=null;
+  if(Ls)for(const l of Ls){const r=onPath(l.g,x,z,bus?45:90,hd);if(!r)continue;const sc=r.sc-(v.line===l?12:0);if(!b||sc<b.sc)b={g:l.g,s:r.s,line:l,sc}}
+  if(b)return b;
+  const ix=bus?SIX:C.sys&&RIX;if(!ix)return null;const ok=bus?null:k=>C.sys.includes(RL[RID[k]].sys),r=nearSeg(ix,x,z,bus?45:90,hd,ok);if(!r)return null;
+  const h=hdOf(ix.X[r.k+1]-ix.X[r.k],ix.Z[r.k+1]-ix.Z[r.k]),ref=hd??v.dh,dir=ref!=null&&Math.cos(h-ref)<0?-1:1;
+  const back=walk(ix,r.k,r.x,r.z,-dir,250,ok).reverse(),g=mkPath([...back,[r.x,r.z],...walk(ix,r.k,r.x,r.z,dir,reach+120,ok)]);return{g,s:g.L[back.length],line:null}}
+// distance covered e seconds after a report at speed v: it eases off, since a bus rarely keeps its speed for long
+const coast=(v,e,T)=>v*T*(1-Math.exp(-e/T));
+function report(v,x,z,hd,sp,t0){const T=v.cons.m===0?28:55,m=matchPath(v,x,z,hd,sp*T),had=v.fx!=null;Object.assign(v,{fx:x,fz:z,sp,t0});
+  const to=m&&{g:m.g,s0:m.s,line:m.line,T};if(!had){Object.assign(v,to||{g:null});if(m)v.ps=m.s;return}
+  if(!to){if(v.g||Math.hypot(x-v.cx,z-v.cz)>15)v.jump={g:null};return}
+  if(!v.g||v.cx==null){v.jump=to;return}
+  if(to.g===v.g){if(to.s0<v.ps-250||to.s0>v.ps+900)v.jump=to;else Object.assign(v,to);return}
+  const a=polyAt(v.g,v.ps),on=onPath(to.g,a[0],a[1],22,null);                                // where it's drawn is on the new path: carry on along it
+  if(on&&on.s>to.s0-900&&on.s<to.s0+250){Object.assign(v,to,{ps:on.s});return}
+  const f=polyAt(to.g,to.s0),nw=onPath(v.g,f[0],f[1],22,null);                                // the report lies ahead on the old path: finish that, then turn
+  if(nw&&nw.s>v.ps-5&&nw.s<v.ps+900){const cutP=(g,a,b)=>g.P.filter((_,i)=>g.L[i]>a&&g.L[i]<b),old=[...cutP(v.g,v.ps-200,nw.s)],st=polyAt(v.g,Math.max(0,v.ps-200)),
+    P=[[st[0],st[1]],...old,[f[0],f[1]],...cutP(to.g,to.s0,to.s0+3000)],g=mkPath(P);Object.assign(v,{g,s0:g.L[old.length+1],line:to.line,T,ps:v.ps-Math.max(0,v.ps-200)});return}
+  v.jump=to}
 // a point s metres along a polyline (straight on past either end), and the heading there
 function polyAt(g,s){const P=g.P,Ls=g.L,n=P.length;if(n<2)return[P[0][0],P[0][1],0];let k;
   if(s<=0)k=1;else if(s>=g.len)k=n-1;else{let lo=1,hi=n-1;while(lo<hi){const m=(lo+hi)>>1;if(Ls[m]<s)lo=m+1;else hi=m}k=lo}
@@ -755,7 +853,8 @@ const AG={SF:['Muni','#f0a030','b'],AC:['AC Transit','#57b86f','b'],SC:['VTA','#
   SI:['SFO shuttle','#c3cbcf','b'],CC:['County Connection','#b9c6c6','b'],MA:['Marin Transit','#b9c6c6','b'],WC:['WestCAT','#b9c6c6','b'],
   SO:['Sonoma County Transit','#b9c6c6','b'],SR:['Santa Rosa CityBus','#b9c6c6','b'],UC:['Union City Transit','#b9c6c6','b'],EM:['Emery Go-Round','#b9c6c6','b'],
   WH:['Wheels','#b9c6c6','b'],'3D':['Tri Delta Transit','#b9c6c6','b'],FS:['FAST','#b9c6c6','b'],VC:['Vacaville City Coach','#b9c6c6','b'],
-  PG:['Presidio GO','#b9c6c6','b'],MC:['Commute.org','#b9c6c6','b'],DE:['Dumbarton Express','#b9c6c6','b'],VN:['Vine','#b9c6c6','b'],ST:['SolTrans','#b9c6c6','b']};
+  PG:['Presidio GO','#b9c6c6','b'],MC:['Commute.org','#b9c6c6','b'],DE:['Dumbarton Express','#b9c6c6','b'],VN:['Vine','#b9c6c6','b'],ST:['SolTrans','#b9c6c6','b'],
+  MV:['MVgo','#b9c6c6','b'],PE:['Petaluma Transit','#b9c6c6','b']};
 const MUNIRAIL=/^(J|K|L|M|N|T|S|KT|F|E|PM|PH|C)$/;
 const hex=c=>[parseInt(c.slice(1,3),16)/255,parseInt(c.slice(3,5),16)/255,parseInt(c.slice(5,7),16)/255];
 function poly(a,k0){const P=[];let x=0,z=0;for(let k=k0;k<a.length;k+=2){x+=a[k];z+=a[k+1];P.push([x,z])}
@@ -763,6 +862,7 @@ function poly(a,k0){const P=[];let x=0,z=0;for(let k=k0;k<a.length;k+=2){x+=a[k]
 function along(g,f){const s=f*g.len;let k=1;while(k<g.P.length-1&&g.L[k]<s)k++;const a=g.P[k-1],b=g.P[k],u=g.L[k]>g.L[k-1]?(s-g.L[k-1])/(g.L[k]-g.L[k-1]):0;
   return[a[0]+(b[0]-a[0])*Math.min(1,Math.max(0,u)),a[1]+(b[1]-a[1])*Math.min(1,Math.max(0,u)),Math.atan2(b[0]-a[0],-(b[1]-a[1]))]}
 async function buildTransit(){let d;try{d=await (await fetch('/topo/transit.json')).json()}catch(e){return}
+  LNS=await fetch('/topo/lines.json').then(r=>r.ok?r.json():null).catch(()=>null);   // every route's path and ends (tools/topo/busroutes.py)
   TS=d.sys.map(s=>({n:s.n,c:hex(s.c)}));
   const by=TS.map(()=>[]),rx=[],rz=[],re=[],ri=[];for(const ln of d.lines){const g=poly(ln,1),v=by[ln[0]];
     if(ln[0]!==0&&TS[ln[0]].n!=='Ferries'&&g.P.length>1){const id=RL.length;RL.push({sys:ln[0],g,base:rx.length});for(let q=0;q<g.P.length;q++){rx.push(g.P[q][0]);rz.push(g.P[q][1]);re.push(q===g.P.length-1?1:0);ri.push(id)}}
@@ -778,7 +878,7 @@ async function buildTransit(){let d;try{d=await (await fetch('/topo/transit.json
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){pollBart();pollTransit()}})}
 // BART trains: placed from predicted times, between the platform before the first one listed and that platform
 function bartPat(u){let best=null,bs=-1;for(const p of BT.pat){const i=p.q.indexOf(u[0][0]);if(i<0)continue;let sc=0;
-    for(let k=1;k<Math.min(u.length,4);k++)if(p.q[i+k]===u[k][0])sc+=2;else break;if(p.q[p.q.length-1]===u[u.length-1][0])sc++;if(i>0)sc+=.5;
+    for(let k=1;k<Math.min(u.length,4);k++)if(p.q[i+k]===u[k][0])sc+=2;else break;if(p.q[p.q.length-1]===u[u.length-1][0])sc++;if(p.q.lastIndexOf(u[u.length-1][0])>=i)sc+=8;if(i>0)sc+=.5;
     if(sc>bs){bs=sc;best={p,i}}}return best}
 function bartPos(v,now){const u=v.u,st=BT.st,at=(s,nx)=>{const g=nx!=null&&BT.seg[s+'>'+nx];return[st[s][0],st[s][1],g?along(g,0)[2]:v.h??0,s,g||null,0]};
   for(let k=0;k<u.length;k++){const[s,ar,dp]=u[k];
@@ -797,15 +897,19 @@ async function pollBart(){let u;try{const r=await fetch('/bart.pb');if(!r.ok)thr
     v.c=pt?pt.c:[.25,.69,.9];v.cons={m:2,n:8,cl:21.3,gap:.9,W:3.2,H:3.3,c1:SILVER,c2:v.c};v.name=pt?`BART · ${pt.line} line`:'BART';v.dest=BT.st[pt&&pt.q.lastIndexOf(u2[u2.length-1][0])>=v.pat.i?pt.q[pt.q.length-1]:u2[u2.length-1][0]][2]}   // the feed lists only the next stops
   for(const[k,v]of TV)if(k[0]==='B'&&!seen.has(k))v.gone=1;countTransit()}
 // everyone else: 511's regional GTFS-realtime vehicle positions, via /transit.pb (204 until a 511 key is configured)
-async function pollTransit(){let u;try{const r=await fetch('/transit.pb');if(r.status!==200)return;u=new Uint8Array(await r.arrayBuffer())}catch(e){return}
-  const F=pb(u),now=performance.now(),seen=new Set();
+let skew=0;
+async function pollTransit(){let u,pollAge=0;try{const r=await fetch('/transit.pb');if(r.status!==200)return;u=new Uint8Array(await r.arrayBuffer())}catch(e){return}
+  const F=pb(u),H=pbM(u,F,1),hts=H&&H[3]?H[3][0]:Date.now()/1000,now=performance.now(),seen=new Set();
+  // how old the cached copy is, by our clock, unless that is plainly wrong
+  {const g=Date.now()/1000-hts;skew=Math.abs(g)<300?0:g;pollAge=Math.max(0,g-skew)}
+  if(hts<(pollTransit.ts||0))return;pollTransit.ts=hts;                                        // the other pod's older copy
   for(const er of F[2]||[]){const E=pb(u,...er),V=pbM(u,E,4);if(!V)continue;const P=pbM(u,V,2);if(!P)continue;
     const la=pbF(u,P,1),lo=pbF(u,P,2);if(!la||!lo)continue;const T=pbM(u,V,1),D=pbM(u,V,8),id=pbS(u,E,1);
     const trip=T?pbS(u,T,1):'',rid=T?pbS(u,T,5):'',vid=D?pbS(u,D,1)||pbS(u,D,2):'';
     const pre=[id,trip,rid,vid].map(x=>(/^([A-Z0-9]{2}):/.exec(x)||[])[1]).find(Boolean)||'',ag=AG[pre],route=rid.replace(/^[A-Z0-9]{2}:/,'');
     if(!pre||pre==='BA')continue;                             // BART comes from its own feed; no route = out of service, agency unknown
     const[x,z]=toXZ(la,lo),key='V'+(id||vid);seen.add(key);let v=TV.get(key);
-    if(!v){v={k:key,a:0,x,z,h:0};TV.set(key,v)}
+    if(!v){v={k:key,a:0,f:1,x,z,h:0};TV.set(key,v)}
     const vlr=pre==='SC'&&/ Line$/.test(route),kind=ag?ag[2]:'b',rail=kind==='r'||vlr||pre==='SF'&&MUNIRAIL.test(route),bg=pbF(u,P,3);
     const col=hex(ag?ag[1]:'#b9c6c6'),c=kind==='b'&&!rail?col.map(x=>x*.72+.2):col;
     const cons=kind==='f'?FERRYC:vlr?{m:1,n:2,cl:27.4,gap:.6,W:2.65,H:3.6,c1:[.9,.92,.92],c2:col,sys:[4]}:
@@ -815,39 +919,47 @@ async function pollTransit(){let u;try{const r=await fetch('/transit.pb');if(r.s
       pre==='SF'&&/^(PM|PH|C)$/.test(route)?CABLEC:
       pre==='SF'&&/^(F|E)$/.test(route)?{m:1,n:1,cl:15,gap:0,W:2.6,H:3.3,c1:col,c2:[.93,.88,.72],sys:[2,3]}:
       rail?{m:1,n:2,cl:22.9,gap:.6,W:2.65,H:3.5,c1:SILVER,c2:[.8,.18,.16],sys:pre==='SF'?[2,3]:null}:{...BUSC,c1:c,c2:c};
-    Object.assign(v,{ag:pre,fx:x,fz:z,t0:now,br:bg?bg:null,sp:pbF(u,P,5)||0,seen:now,gone:0,route,vid:vid.replace(/^[A-Z0-9]{2}:/,''),c,cons,
-      name:`${ag?ag[0]:pre||'Transit'}${route&&route!==(ag&&ag[0])?' · '+route:''}`,ferry:kind==='f'})}
+    Object.assign(v,{ag:pre,br:bg||(pbF(u,P,5)>1?bg:null),seen:now,gone:0,route,vid:vid.replace(/^[A-Z0-9]{2}:/,''),c,cons,occ:V[9]?V[9][0]:0,
+      name:`${ag?ag[0]:pre||'Transit'}${route&&route!==(ag&&ag[0])?' · '+route:''}`,ferry:kind==='f'});
+    // the same fix sent again changes nothing; a new one is dated by when the vehicle sent it, not by when we heard
+    const ts=V[5]?V[5][0]:hts;if(ts===v.ts)continue;v.ts=ts;const sp=pbF(u,P,5)||0,t0=now-Math.max(0,Math.min(120,hts-ts+pollAge))*1000;
+    if(kind==='f')Object.assign(v,{fx:x,fz:z,t0:Math.max(t0,now-60000),sp});else report(v,x,z,v.br!=null?v.br*Math.PI/180:null,sp,t0)}
   for(const[k,v]of TV)if(k[0]==='V'&&!seen.has(k))v.gone=1;countTransit()}
 function countTransit(){if(trnEl){let n=0;for(const v of TV.values())if(!v.gone)n++;trnEl.textContent=String(n)}}
 function stepTransit(t,dt,eye,PV,W,Hh){tvN=0;VN.fill(0);if(!BT)return;const kpx=2*Math.tan(FOV/2)/Hh,k=reduce?1:1-Math.exp(-dt*2),wall=Date.now()/1000,now=performance.now();let nf=0;
-  for(const[key,v]of TV){let x,z,h;
-    if(v.u){const r=bartPos(v,wall+v.off);x=r[0];z=r[1];h=r[2];v.at=r[3];if(r[4]!==v.g){v.g=r[4];v.gd=r[5]}else v.gd+=(r[5]-v.gd)*k}
-    else{const e=Math.min(90,(now-v.t0)/1000),br=v.br!=null?v.br*Math.PI/180:null;x=v.fx+(br!=null?Math.sin(br)*v.sp*e:0);z=v.fz-(br!=null?Math.cos(br)*v.sp*e:0);
-      h=br!=null?br:v.h;if(now-v.seen>600000)v.gone=1}
-    if(isNaN(v.x)||Math.hypot(x-v.x,z-v.z)>3000){v.x=x;v.z=z;v.h=h}else{v.x+=(x-v.x)*k;v.z+=(z-v.z)*k;v.h+=((((h-v.h)*180/Math.PI+540)%360-180)*Math.PI/180)*Math.min(1,dt*3)}
+  const fv=fol&&fol.v?TV.get(fol.v):null;
+  for(const[key,v]of TV){let path=null,ps=0,cx,cz,ch;const pd=1;
     v.a+=((v.gone?0:1)-v.a)*Math.min(1,dt*1.5);if(v.gone&&v.a<.02){TV.delete(key);continue}
     const C=v.cons||BUSC,bus=C.m===0,fer=C.m===4;if(fer&&!v.gone)nf++;
-    const ds=Math.hypot(v.x-eye[0],(fer?0:land(v.x,v.z))*EX-eye[1],v.z-eye[2]),mp=bus?[4.5,2]:fer?[6,2.6]:[8,2.6],fa=bus?1-sm(6000,15000,ds):1;
-    if(bus&&fa<.02){v.vis=0;continue}
-    // where it's drawn: along its track, in its street, or where it reports
-    let cx=v.x,cz=v.z,ch=v.h,path=null,ps=0,pd=1;const nr=ds<9000;
-    if(v.u){if(v.g){path=v.g;ps=v.gd}}
-    else if(nr&&C.sys&&RIX){const sn=snapRail(v.x,v.z,v.br!=null?v.h:null,C.sys,v.pd);if(sn){path=sn.g;ps=sn.s;pd=v.pd=sn.dir}}
-    else if(nr&&bus&&SIX){const sn=snapStreet(v.x,v.z,v.br!=null?v.h:v.dh);if(sn){ch=sn.h;cx=sn.x+Math.cos(ch)*1.7;cz=sn.z+Math.sin(ch)*1.7}}   // right-hand lane
-    if(path){const c=polyAt(path,ps);cx=c[0];cz=c[1];ch=c[2]+(pd<0?Math.PI:0)}
+    if(v.u){const r=bartPos(v,wall+v.off);v.at=r[3];if(r[4]!==v.g){v.g=r[4];v.gd=r[5]}else v.gd+=(r[5]-v.gd)*k;
+      if(v.g){path=v.g;ps=v.gd}else{cx=r[0];cz=r[1];ch=r[2]??0}}
+    else if(fer){const e=Math.min(60,(now-v.t0)/1000),br=v.br!=null?v.br*Math.PI/180:null;let x=v.fx+(br!=null?Math.sin(br)*v.sp*e:0),z=v.fz-(br!=null?Math.cos(br)*v.sp*e:0);
+      if(elevA(x,z)>1){x=v.fx;z=v.fz}                                                      // never ashore
+      if(Math.hypot(x-v.x,z-v.z)>3000){v.x=x;v.z=z}else{v.x+=(x-v.x)*k*.5;v.z+=(z-v.z)*k*.5}cx=v.x;cz=v.z;ch=br??v.dh??0}
+    else{if(v.jump){v.f-=dt*3;if(v.f<=0||reduce){v.f=0;Object.assign(v,v.jump);if(v.g)v.ps=Math.min(v.g.len,v.s0+coast(v.sp,(now-v.t0)/1000,v.T));else{v.x=v.fx;v.z=v.fz}v.jump=null;v.dh=null}}
+      else v.f=Math.min(1,v.f+dt*2);
+      if(v.g){const to=Math.min(v.g.len,v.s0+coast(v.sp,(now-v.t0)/1000,v.T));if(to>v.ps)v.ps+=reduce?to-v.ps:Math.min((to-v.ps)*(1-Math.exp(-dt*.6)),Math.max(16,v.sp*1.8)*dt);path=v.g;ps=v.ps}   // ahead of a late report it waits; it never backs up
+      else{cx=v.x=v.fx;cz=v.z=v.fz;ch=v.br!=null?v.br*Math.PI/180:v.dh??0}}
+    if(!v.u&&now-v.seen>600000)v.gone=1;
+    if(path){const h=Math.min(C.cl*.35,8),a=polyAt(path,ps-h),b=polyAt(path,ps+h),c=polyAt(path,ps);cx=c[0];cz=c[1];ch=hdOf(b[0]-a[0],b[1]-a[1]);if(bus){cx+=Math.cos(ch)*1.7;cz+=Math.sin(ch)*1.7}}   // buses keep to the right-hand lane
+    v.x=cx;v.z=cz;const me=v===fv,mate=fv&&!me&&fv.ag===v.ag&&(fv.u?fv.name===v.name:fv.route===v.route);
+    const gy=fer?wtr(cx,cz):bus&&deckAt(cx,cz)||land(cx,cz),ds=Math.hypot(cx-eye[0],gy*EX-eye[1],cz-eye[2]),big=me?2.6:mate?1.6:1,mp=bus?[4.5*big,2*big]:fer?[6,2.6]:[8*big,2.6*big],
+      fa=(bus&&!me&&!mate?1-sm(6000,15000,ds):1)*(v.u||fer?1:v.f)*(fv&&!me&&!mate?.35:1);
+    if(fa<.02){v.vis=0;v.cx=cx;v.cz=cz;v.cy=gy;continue}
     v.dh=v.dh==null?ch:v.dh+((((ch-v.dh)*180/Math.PI+540)%360-180)*Math.PI/180)*Math.min(1,dt*5);
-    const hh=path?ch:v.dh,cy=fer?wtr(cx,cz):land(cx,cz);v.cx=cx;v.cz=cz;
+    const hh=path?ch:v.dh,cy=gy;v.cx=cx;v.cz=cz;v.cy=cy;
     const w=PV[3]*cx+PV[7]*cy*EX+PV[11]*cz+PV[15];v.vis=0;
     if(w>0){v.sx=((PV[0]*cx+PV[4]*cy*EX+PV[8]*cz+PV[12])/w*.5+.5)*W;v.sy=(-(PV[1]*cx+PV[5]*cy*EX+PV[9]*cz+PV[13])/w*.5+.5)*Hh;v.vis=v.sx>0&&v.sx<W&&v.sy>0&&v.sy<Hh&&v.a>.3}
-    if(bus)v.vis=v.vis&&fa>.4;
+    if(bus)v.vis=v.vis&&fa>.3;
     const tot=C.n*C.cl+(C.n-1)*C.gap,Lp=ds*kpx*mp[0]*(coarse?1.25:1),Wp=ds*kpx*mp[1],al=v.a*fa,c1=C.c1||v.c,c2=C.c2||v.c;
     if(Lp>tot*.8){const L=Math.max(tot,Lp),Wd=Math.max(C.W,Wp);   // far off: one body, stretched to stay legible
       vput(C.m,cx,fer?cy-.9/EX:cy+1.2,cz,hh,L,Wd,C.H*Wd/C.W,al,c1,0,c2,3);continue}
     const sp=C.cl+C.gap;
     for(let i=0;i<C.n;i++){const o=((C.n-1)/2-i)*sp,fl=(i===0?1:0)+(i===C.n-1?2:0);let x1,z1,h1;
-      if(path){const q=polyAt(path,ps+pd*o);x1=q[0];z1=q[1];h1=q[2]+(pd<0?Math.PI:0)}else{x1=cx+Math.sin(hh)*o;z1=cz-Math.cos(hh)*o;h1=hh}
+      if(path){const f=polyAt(path,ps+o+C.cl*.35),r=polyAt(path,ps+o-C.cl*.35);h1=hdOf(f[0]-r[0],f[1]-r[1]);x1=(f[0]+r[0])/2;z1=(f[1]+r[1])/2;if(bus){x1=cx;z1=cz}}   // each car on its own stretch of the curve
+      else{x1=cx+Math.sin(hh)*o;z1=cz-Math.cos(hh)*o;h1=hh}
       if(fer){vput(4,x1,wtr(x1,z1)-.9/EX,z1,h1,C.cl,C.W,C.H,al,c1,Math.sin(t*.7+(v.fx||0)*.01)*.012,c2,fl);continue}
-      const fx=Math.sin(h1)*C.cl*.45,fz=-Math.cos(h1)*C.cl*.45,yf=land(x1+fx,z1+fz),yb=land(x1-fx,z1-fz);
+      const fx=Math.sin(h1)*C.cl*.45,fz=-Math.cos(h1)*C.cl*.45,dk=bus?deckAt(x1,z1):null,yf=dk??land(x1+fx,z1+fz),yb=dk??land(x1-fx,z1-fz);
       vput(C.m,x1,(yf+yb)/2+.12,z1,h1,C.cl,C.W,C.H,al,c1,Math.atan2((yf-yb)*EX,C.cl*.9),c2,fl)}}
   liveF=nf;
   if(!liveF)for(const bt of BOATS){const[x,,z]=lanePos(bt.l,bt.s),[x2,,z2]=lanePos(bt.l,bt.s+bt.d*12),h=Math.atan2(x2-x,-(z2-z)),ds=Math.hypot(x-eye[0],eye[1],z-eye[2]),F=FERRYC,
@@ -859,10 +971,10 @@ function ferryWakes(wq){if(!liveF)return wq;for(const v of TV.values()){if(!v.fe
     for(let k=0;k<WK&&wq+24<=wArr.length;k++){const a=k*16,b=(k+1)*16,al=.5*(1-k/WK)*v.a;wArr.set([sx-fx*a,y,sz-fz*a,al,sx-fx*b,y,sz-fz*b,al*.8],wq);wq+=8;
       for(const q of[1,-1]){wArr.set([sx-fx*a+rx*q*a*.36,y,sz-fz*a+rz*q*a*.36,al*.7,sx-fx*b+rx*q*b*.36,y,sz-fz*b+rz*q*b*.36,al*.55],wq);wq+=8}}}
   return wq}
-function transitAt(sx,sy){let best=null,bd=18;for(const v of TV.values()){if(!v.vis)continue;const d=Math.hypot(v.sx-sx,v.sy-sy);if(d<bd){bd=d;best=v}}return best}
+function transitAt(sx,sy){let best=null,bd=coarse?30:18;for(const v of TV.values()){if(!v.vis||v.a<.3)continue;const d=Math.hypot(v.sx-sx,v.sy-sy);if(d<bd){bd=d;best=v}}return best}
 function transitInfo(v){if(v.u){const now=Date.now()/1000+v.off,nx=v.u.find(q=>q[2]>=now)||v.u[v.u.length-1],m=Math.max(0,Math.round((nx[1]-now)/60)),here=nx[1]<=now;
     return `<b>${esc(v.name)}</b><br>to ${esc(v.dest)}<br>${here?'at '+esc(BT.st[nx[0]][2]):'next '+esc(BT.st[nx[0]][2])+' · '+(m?m+' min':'arriving')}`}
-  return `<b>${esc(v.name)}</b>${v.vid?'<br>vehicle '+esc(v.vid):''}${v.sp>.5?'<br>'+Math.round(v.sp*2.237)+' mph':''}`}
+  return `<b>${esc(v.name)}</b>${v.line&&v.line.to?'<br>to '+esc(v.line.to):''}${v.vid?'<br>vehicle '+esc(v.vid):''}${v.sp>.5?'<br>'+Math.round(v.sp*2.237)+' mph':''}`}
 // vehicle models, built in metres then normalised to unit length/width/height (front +z, base y=0); x y z part per vertex
 const VMOD=(()=>{const T=[],R=[];
   const tri=(a,b,c,p)=>T.push(a[0],a[1],a[2],p,b[0],b[1],b[2],p,c[0],c[1],c[2],p),quad=(a,b,c,d,p)=>{tri(a,b,c,p);tri(a,c,d,p)};
@@ -1058,22 +1170,33 @@ const flArr=new Float32Array(FLMAX*(FLTR+1)*8);const flVao=gl.createVertexArray(
 loc=gl.getAttribLocation(LN.p,'a');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,4,gl.FLOAT,false,0,0);
 const esc=v=>String(v??'').replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
 const titleCase=v=>String(v||'').toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase()).replace(/\s+/g,' ').trim();
+let flT=0;   // when the planes were last drawn
+let flSkew=1e9;   // the smallest gap seen between the feed's clock and ours: what is left over is the copy's age
 async function pollFlights(){
   if(document.hidden)return;
   let d;try{const r=await fetch('/flights.json');if(!r.ok)throw 0;d=await r.json()}catch(e){if(airEl)airEl.textContent='offline';return}
-  let aloft=0;const tn=performance.now()/1000,age=d.now?Math.max(0,Math.min(15,Date.now()/1000-d.now/(d.now>1e11?1000:1))):0,seen=new Set();
+  let aloft=0;const tn=performance.now()/1000,gap=d.now?Date.now()/1000-d.now/(d.now>1e11?1000:1):0;flSkew=Math.min(flSkew,gap);const age=Math.min(15,gap-flSkew),seen=new Set();
   // ground traffic is kept (it sits on the SFO/OAK runways and gates), but not service vehicles (category C*)
   const list=(d.ac||d.aircraft||[]).filter(a=>a.lat!=null&&a.lon!=null&&(a.seen_pos??0)<30&&!/^C/.test(a.category||'')&&(a.t||a.alt_baro!=='ground'));
   for(const a of list.slice(0,FLMAX)){
     const[x,z]=toXZ(a.lat,a.lon);
     // alt_geom is height above the WGS84 ellipsoid; the geoid sits ~32 m below it here, so add that back for height above sea level
-    const gnd=a.alt_baro==='ground',y=gnd?3:a.alt_geom!=null?Math.max(3,a.alt_geom*FT+32):(+a.alt_baro||0)*FT,trk=(a.track??a.true_heading??0)*Math.PI/180,v=(a.gs||0)*KT*(gnd&&(a.gs||0)<3?0:1);
-    const f={x,y,z,trk,cat:a.category||'',vx:Math.sin(trk)*v,vz:-Math.cos(trk)*v,vy:gnd?0:(a.geom_rate??a.baro_rate??0)*FPM,gnd,t0:tn-(a.seen_pos||0)-age,
+    const o=FL.get(a.hex),t0=tn-(a.seen_pos||0)-age,gnd=a.alt_baro==='ground',v=(a.gs||0)*KT*(gnd&&(a.gs||0)<3?0:1);
+    // a plane that stops sending one height (or its track) for a moment must not leap to another: remember how the two differ
+    if(o&&a.alt_geom!=null&&typeof a.alt_baro==='number')o.gd=a.alt_geom-a.alt_baro;
+    const y=gnd?3:a.alt_geom!=null?Math.max(3,a.alt_geom*FT+32):((+a.alt_baro||0)+(o?.gd||0))*FT+(o?.gd!=null?32:0),
+      deg=gnd?(a.true_heading??(v>2?a.track:null)):(a.track??a.true_heading),trk=deg!=null?deg*Math.PI/180:o?o.fix.trk:0;
+    const f={x,y,z,trk,cat:a.category||'',sq:a.squawk||'',vx:Math.sin(trk)*v,vz:-Math.cos(trk)*v,vy:gnd?0:(a.geom_rate??a.baro_rate??0)*FPM,gnd,t0:tn-(a.seen_pos||0)-age,
       cs:(a.flight||'').trim()||a.r||a.hex,type:a.t||'',desc:titleCase(a.desc),op:titleCase(a.ownOp),reg:a.r||'',ft:Math.round((typeof a.alt_baro==='number'?a.alt_baro:a.alt_geom??0)/25)*25,kt:Math.round(a.gs||0)};
-    seen.add(a.hex);if(!gnd)aloft++;wantRoutes(f.cs);const o=FL.get(a.hex);
-    // bank from the turn rate between fixes: tan(bank) = v * omega / g
-    if(o){const dtf=f.t0-o.fix.t0;if(dtf>1&&!gnd){const w=(((f.trk-o.fix.trk)*180/Math.PI+540)%360-180)*Math.PI/180/dtf;f.bank=Math.max(-.6,Math.min(.6,Math.atan(v*w/9.81)))}else f.bank=o.fix.bank||0;o.fix=f}
-    else FL.set(a.hex,{fix:{...f,bank:0},dx:x,dy:y,dz:z,hd:trk,pi:0,ro:0,a:0,tr:[],lastTr:0,el:null,sx:-1e4,sy:-1e4,vis:0})}
+    seen.add(a.hex);if(!gnd)aloft++;wantRoutes(f.cs);
+    if(o){const p=o.fix,dtf=t0-p.t0;
+      if(dtf<.4){Object.assign(p,{cs:f.cs,type:f.type,desc:f.desc,op:f.op,reg:f.reg});continue}           // the same fix again, or an older one from the other pod's cache
+      // turn rate: the plane's own if it sends it, else from the track; smoothed, and none for mere wobble
+      let w=a.track_rate!=null?a.track_rate*Math.PI/180:dtf>1.5?angd(f.trk-p.trk)/dtf:p.w||0;w=Math.max(-.06,Math.min(.06,w));w=(p.w||0)*.45+w*.55;f.w=gnd||Math.abs(w)<.003?0:w;
+      f.bank=gnd?0:Math.max(-.55,Math.min(.55,Math.atan(v*f.w/9.81)));
+      // the new course rarely passes through where the plane is drawn: start from there, at the speed it is drawn moving, and ease over
+      const n=flyTo(f,flT||tn);o.ex=o.dx-n[0];o.ey=o.dy-n[1];o.ez=o.dz-n[2];o.evx=(o.vx||0)-n[3];o.evy=(o.vy||0)-n[4];o.evz=(o.vz||0)-n[5];o.fix=f}
+    else FL.set(a.hex,{fix:{...f,bank:0,w:0},ex:0,ey:0,ez:0,evx:0,evy:0,evz:0,dx:x,dy:y,dz:z,hd:trk,pi:0,ro:0,a:0,tr:[],lastTr:0,el:null,sx:-1e4,sy:-1e4,vis:0})}
   for(const[k,o]of FL)if(!seen.has(k))o.gone=(o.gone||0)+1;else o.gone=0;
   if(airEl)airEl.textContent=String(aloft)}
 // scheduled routes by callsign (tools/topo/routes.py): one file per airline code, fetched the first time that airline
@@ -1088,10 +1211,14 @@ function route(cs){const p=splitCs(cs),S=p&&RS.get(p[0]),r=S?.r[p[1]];if(!r)retu
 ridx.then(pollFlights);setInterval(pollFlights,6000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollFlights()});
 let plN=0;
 function stepFlights(t,dt,put,Nn,eye){
+  dt=flT?Math.min(.25,t-flT):dt;flT=t;                              // real time, even when frames are slow
   let fq=0,n=0;plN=0;const kpx=2*Math.tan(FOV/2)/Hh;const k=reduce?1:1-Math.exp(-dt*2.2);
-  for(const[h,o]of FL){const f=o.fix,e=Math.min(25,Math.max(0,t-f.t0));
-    const px=f.x+f.vx*e,pz=f.z+f.vz*e,py=Math.max(f.y+f.vy*e,0);
-    if(Math.hypot(px-o.dx,pz-o.dz)>2500){o.dx=px;o.dz=pz;o.dy=py;o.tr=[]}else{o.dx+=(px-o.dx)*k;o.dz+=(pz-o.dz)*k;o.dy+=(py-o.dy)*k}
+  for(const[h,o]of FL){const f=o.fix,pr=flyTo(f,t),W0=.9;
+    if(reduce||Math.hypot(o.ex,o.ez)>2500)o.ex=o.ey=o.ez=o.evx=o.evy=o.evz=0;
+    // what is left of the last correction dies away like a critically damped spring: no jump in place, speed or heading
+    for(const q of['x','y','z']){const E='e'+q,V='ev'+q;o[V]+=(-W0*W0*o[E]-2*W0*o[V])*dt;o[E]+=o[V]*dt}
+    if(Math.hypot(pr[0]+o.ex-o.dx,pr[2]+o.ez-o.dz)>2500)o.tr=[];
+    o.dx=pr[0]+o.ex;o.dy=Math.max(pr[1]+o.ey,0);o.dz=pr[2]+o.ez;o.vx=pr[3]+o.evx;o.vy=pr[4]+o.evy;o.vz=pr[5]+o.evz;
     const stale=o.gone>1||t-f.t0>45;o.a+=((stale?0:1)-o.a)*Math.min(1,dt*1.5);
     if(stale&&o.a<.02){o.el?.remove();FL.delete(h);continue}
     if(!f.gnd&&t-o.lastTr>2){o.tr.push([o.dx,o.dy,o.dz]);if(o.tr.length>FLTR)o.tr.shift();o.lastTr=t}
@@ -1100,10 +1227,10 @@ function stepFlights(t,dt,put,Nn,eye){
       flArr.set([pts[i][0],pts[i][1],pts[i][2],al,pts[i-1][0],pts[i-1][1],pts[i-1][2],al*.92],fq);fq+=8}
     const inT=o.dx>X0&&o.dx<X1&&o.dz>Z0&&o.dz<Z1;
     if(!f.gnd&&fq+8<=flArr.length){const g=land(o.dx,o.dz);flArr.set([o.dx,o.dy,o.dz,.2*A,o.dx,g,o.dz,0],fq);fq+=8}
-    // model: real length up close, never smaller than ~15 px (9 on the ground) so it reads at any zoom
-    {const ds=Math.hypot(o.dx-eye[0],o.dy*EX-eye[1],o.dz-eye[2]),L=PLEN[f.cat]||36,sc=Math.max(L*1.4,ds*kpx*(f.gnd?9:coarse?17:15));
-     const v=Math.hypot(f.vx,f.vz),pi=f.gnd?0:Math.max(-.35,Math.min(.35,Math.atan2(f.vy,Math.max(v,40)))),ke=Math.min(1,dt*3);
-     o.hd+=((((f.trk-o.hd)*180/Math.PI+540)%360-180)*Math.PI/180)*ke;o.pi+=(pi-o.pi)*ke;o.ro+=((f.bank||0)-o.ro)*ke;
+    // model: real length up close, else at least ~15 px far away growing to ~48 (9 to 16 on the ground)
+    {const ds=Math.hypot(o.dx-eye[0],o.dy*EX-eye[1],o.dz-eye[2]),L=PLEN[f.cat]||36,lz=1-sm(Math.log(2500),Math.log(26000),Math.log(ds)),px=(f.gnd?9:coarse?17:15)*(1+lz*(f.gnd?.8:2.2)),sc=Math.max(L*1.4,ds*kpx*px);   // and larger as you come closer
+     const v=Math.hypot(o.vx,o.vz),pi=f.gnd?0:Math.max(-.35,Math.min(.35,Math.atan2(o.vy,Math.max(v,40)))),ke=Math.min(1,dt*1.6);
+     {const mx=(f.gnd?40:7)*Math.PI/180*dt,dh=angd(pr[6]-o.hd)*Math.min(1,dt*1.8);o.hd+=Math.abs(angd(pr[6]-o.hd))>1.2?angd(pr[6]-o.hd):Math.max(-mx,Math.min(mx,dh))}   // along its course, never swinging faster than an airliner turnso.pi+=(pi-o.pi)*ke;o.ro+=((f.bank||0)-o.ro)*ke;
      if(plN<FLMAX){plI.set([o.dx,o.dy,o.dz,sc,o.hd,o.pi,o.ro,A],plN*8);plN++}}
     if(f.gnd){n++;continue}
     if(Nn>.05)put(o.dx,o.dy,o.dz,-3.2,1,.93,.72,.55*A*Nn);
@@ -1112,11 +1239,17 @@ function stepFlights(t,dt,put,Nn,eye){
     if(Nn>.05&&!reduce)ph<.08?put(o.dx,o.dy,o.dz,-10,1,1,1,.95*A*Nn):(ph>.6&&ph<.75)&&put(o.dx,o.dy,o.dz,-8,1,.12,.08,.9*A*Nn);
     n++}
   return fq}
+const angd=a=>((a*180/Math.PI+540)%360+360)%360*Math.PI/180-Math.PI;
+// where a fix says the plane is at time t (and its velocity): round its turn for up to 12 s, then straight on
+function flyTo(f,t){const e=Math.min(30,Math.max(0,t-f.t0)),v=Math.hypot(f.vx,f.vz),w=f.w||0,a=Math.min(e,12),h=f.trk+w*a;let x=f.x,z=f.z;
+  if(Math.abs(w)>1e-4){x+=v/w*(Math.cos(f.trk)-Math.cos(h));z-=v/w*(Math.sin(h)-Math.sin(f.trk))}else{x+=Math.sin(h)*v*a;z-=Math.cos(h)*v*a}
+  const sx=Math.sin(h)*v,sz=-Math.cos(h)*v;return[x+sx*(e-a),Math.max(f.y+f.vy*Math.min(e,20),f.gnd?3:0),z+sz*(e-a),sx,f.vy,sz,h]}
 function planeAt(sx,sy){let best=null,bd=26;for(const o of FL.values()){if(!o.vis)continue;const d=Math.hypot(o.sx-sx,o.sy-sy);if(d<bd){bd=d;best=o}}return best}
 let camS=null,lastOcc=0,on=-1,tod=0,dens=.6,lastBg='',pf=0,elS=null,azS=0,sky={day:1,night:0,warm:0,k:1};
 function frame(now){
   const t=now/1000,dt=Math.min(.05,pf?(now-pf)/1000:.016);pf=now;EX+=(exT-EX)*.08;
-  const sf=shotAt();if(free)free.ty=free.tx>X0&&free.tx<X1&&free.tz>Z0&&free.tz<Z1?land(free.tx,free.tz):0;const target=free||lerpShot(sf);
+  const sf=shotAt();if(free)free.ty=free.tx>X0&&free.tx<X1&&free.tz>Z0&&free.tz<Z1?land(free.tx,free.tz):0;{const q=folPos();if(fol&&!q)unfollow();if(q){free.tx=q[0];free.ty=q[1];free.tz=q[2];if(now-(fol.at||0)>1000){fol.at=now;card()}}}
+  const target=free||lerpShot(sf);
   {const i=Math.min(TOD.length-2,Math.floor(sf)),u=sf-i;const tt=TOD[i]+(TOD[i+1]-TOD[i])*u,dd=FOGD[i]+(FOGD[i+1]-FOGD[i])*u;tod+=(tt-tod)*(reduce?1:.05);dens+=(dd-dens)*(reduce?1:.03)}
   // the sun: real (live) or scripted by section (tour); eased so a switch between them glides
   let el,az;if(live){const sp=sunPos(Date.now());el=sp.el*180/Math.PI;az=sp.az}else{const i=Math.min(TOD.length-2,Math.floor(sf)),u=sf-i;el=TEL[i]+(TEL[i+1]-TEL[i])*u;az=250*Math.PI/180}
@@ -1132,6 +1265,7 @@ function frame(now){
   const k=reduce||!camS?1:free?.3:.07;if(!camS)camS={...target};
   for(const key of['tx','tz','ty','pt','d'])camS[key]+=(target[key]-camS[key])*k;
   camS.hd+=((((target.hd-camS.hd)+540)%360)-180)*k;camS.fo=target.fo;
+  if(fol){const q=fol.off,f=reduce?0:Math.exp(-dt*3.2);for(let i=0;i<3;i++)q[i]*=f;camS.tx=free.tx+q[0];camS.ty=free.ty+q[1];camS.tz=free.tz+q[2]}   // locked on, once it has glided over
   const mob=asp<.85,hd=(camS.hd+(free?0:azOff+cs.x*3+(reduce?0:Math.sin(t*.07)*1.5)))*Math.PI/180,pt=Math.max(5,Math.min(88.5,camS.pt-(free?0:cs.y*2)))*Math.PI/180;
   const fwd=[Math.sin(hd)*Math.cos(pt),-Math.sin(pt),-Math.cos(hd)*Math.cos(pt)];
   const tgt=[camS.tx,camS.ty*EX,camS.tz];let eye=[tgt[0]-fwd[0]*camS.d,tgt[1]-fwd[1]*camS.d,tgt[2]-fwd[2]*camS.d];
@@ -1153,9 +1287,9 @@ function frame(now){
         hit=[eye[0]+dir[0]*b,eye[2]+dir[2]*b];found=true;break}
       prev=s;s+=Math.max(6,s*.006)}
     pres+=((found?1:0)-pres)*.12;
-    const hp=coarse?null:planeAt(ms.sx,ms.sy),hv=hp||coarse?null:transitAt(ms.sx,ms.sy);
-    if(hv){rl.innerHTML=transitInfo(hv);ring.style.opacity=1;ring.style.transform=`translate(${hv.sx}px,${hv.sy}px)`}
-    else if(hp){const f=hp.fix,rt=route(f.cs);rl.innerHTML=`<b>${esc(f.cs)}</b>${f.type?` · ${esc(f.type)}`:''}<br>${rt?`<b>${esc(rt.codes)}</b><br><small>${esc(rt.cities)}</small><br>`:''}${f.desc?esc(f.desc)+'<br>':''}${f.op?esc(f.op)+'<br>':''}${f.gnd?'on the ground':f.ft.toLocaleString('en-US')+' ft'} · ${f.kt} kt${f.reg&&f.reg!==f.cs?' · '+esc(f.reg):''}`;
+    cv.style.cursor='';const hp=coarse?null:planeAt(ms.sx,ms.sy),hv=hp||coarse?null:transitAt(ms.sx,ms.sy);
+    if(hv){cv.style.cursor=free?'pointer':'';rl.innerHTML=transitInfo(hv);ring.style.opacity=1;ring.style.transform=`translate(${hv.sx}px,${hv.sy}px)`}
+    else if(hp){if(free)cv.style.cursor='pointer';const f=hp.fix,rt=route(f.cs);rl.innerHTML=`<b>${esc(f.cs)}</b>${f.type?` · ${esc(f.type)}`:''}<br>${rt?`<b>${esc(rt.codes)}</b><br><small>${esc(rt.cities)}</small><br>`:''}${f.desc?esc(f.desc)+'<br>':''}${f.op?esc(f.op)+'<br>':''}${f.gnd?'on the ground':f.ft.toLocaleString('en-US')+' ft'} · ${f.kt} kt${f.reg&&f.reg!==f.cs?' · '+esc(f.reg):''}`;
       ring.style.opacity=1;ring.style.transform=`translate(${hp.sx}px,${hp.sy}px)`}
     else if(found&&!coarse){const[la,lo]=toLL(...hit),g=elevA(...hit),r=surf(...hit)-Math.max(0,g);
       const wv=waterAt(...hit);
@@ -1172,10 +1306,9 @@ function frame(now){
   stepWater(now);
   gl.useProgram(T.p);setC(T.U);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,wtex);gl.activeTexture(gl.TEXTURE0);gl.uniform1i(T.U.wt,1);gl.uniform4f(T.U.rb,...RB);
   {const sb=WA.sw.dir*Math.PI/180;gl.uniform4f(T.U.tw,GATE[0],GATE[1],reduce?0:curAt(Date.now()),WA.ax);gl.uniform4f(T.U.sw,-Math.sin(sb),Math.cos(sb),WA.sw.h,Math.max(4,WA.sw.t))}
-  {const wa=Math.atan2(W8?WX.wv:0,W8?WX.wu:3),s0=.045+.011*Math.min(W8?WX.ws:3,14),tt=reduce?0:t;   // waves run with the wind; phases in doubles, relative to the camera
-    for(let i=0;i<10;i++){const a=wa+WSP[i],dx=Math.cos(a),dz=Math.sin(a),kk=6.2832/(26*Math.pow(.63,i)),ph=((eye[0]*dx+eye[2]*dz)*kk-Math.sqrt(9.81*kk)*tt)%6.2832;
-      WVa.set([dx,dz,kk,ph],i*4);WSa[i]=s0*WSF[i]}
-    gl.uniform4fv(T.U.WV,WVa);gl.uniform1fv(T.U.WS,WSa)}
+  {const wx=W8?WX.wu:3,wz=W8?WX.wv:0,l=Math.hypot(wx,wz)||1,w=W8?Math.min(WX.ws,14):4;gl.uniform4f(T.U.oc,wx/l,wz/l,Math.sqrt(.01+.0058*w),0);gl.uniform1i(T.U.ow,2);   // rms slope: Cox & Munk
+    // the small fast waves every other frame, the longer ones less often; from high up, where none can be made out, rarely
+    if(!reduce){const f=ocK++;if(camS.d<9000)OCN.update([2,1,2,0][f&3],t);else if(f%10===0)OCN.update(f/10%3,t)}}
   gl.uniform2i(T.U.N,NX,NZ);gl.uniform2f(T.U.O,X0,Z0);gl.uniform1f(T.U.C,CELL);
   gl.uniform4f(T.U.hole,0,0,0,0);gl.bindVertexArray(tVao);gl.drawElements(gl.TRIANGLES,tI.length,gl.UNSIGNED_INT,0);
   if(rVao){gl.uniform4f(T.U.hole,X0,Z0,X1,Z1);gl.uniform2i(T.U.N,RG.nx,RG.nz);gl.uniform2f(T.U.O,RG.x0,RG.z0);gl.uniform1f(T.U.C,RG.cell);
@@ -1222,6 +1355,10 @@ function frame(now){
     gl.uniform3f(LN.U.col,.61,.78,.78);gl.uniform1f(LN.U.am,1);gl.drawArrays(gl.LINES,0,chCoast);
     gl.uniform1f(LN.U.ef,RG?1:-1);gl.uniform3f(LN.U.col,.95,.99,.98);gl.drawArrays(gl.LINES,chCoast,chRw)}
   gl.uniform1f(LN.U.ef,0);
+  if(hlN&&fol){gl.useProgram(LN.p);setC(LN.U);gl.bindVertexArray(hlVao);gl.uniform1f(LN.U.lift,0);gl.uniform1f(LN.U.ef,0);gl.uniform1f(LN.U.fd,0);gl.uniform1f(LN.U.bl,0);gl.uniform3f(LN.U.col,...hlCol);gl.uniform1f(LN.U.am,.8);
+    // lines are one pixel wide in WebGL: draw it a few times, each a pixel over
+    for(const[ox,oy]of[[0,0],[1,0],[-1,0],[0,1],[0,-1]]){const M=PV.slice(),kx=ox*2/cv.width*1.2,ky=oy*2/cv.height*1.2;for(let c=0;c<4;c++){M[c*4]+=kx*M[c*4+3];M[c*4+1]+=ky*M[c*4+3]}gl.uniformMatrix4fv(LN.U.PV,false,M);gl.drawArrays(gl.LINES,0,hlN)}
+    gl.uniformMatrix4fv(LN.U.PV,false,PV)}
   if(flq){gl.bindVertexArray(flVao);gl.bindBuffer(gl.ARRAY_BUFFER,flBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,flArr,0,flq);
     gl.uniform3f(LN.U.col,1,.86,.5);gl.uniform1f(LN.U.am,1+.4*Nn);gl.drawArrays(gl.LINES,0,flq/4)}
   gl.uniform1f(LN.U.ef,1);
@@ -1231,13 +1368,13 @@ function frame(now){
   const LW=live&&WX.ok,ws=LW?Math.max(1.5,WX.ws)/5:1,dTop=LW?WX.top:210;
   FOG.forEach((f,i)=>{f.ph+=mv*ws*(f.g?22:55)/(f.g?5900:11100);if(f.ph>1){f.ph-=1;f.lat=rnd()*2-1;f.alt=rnd()}
     let[x,z,y,a]=fogPos(f);const g=land(x,z);if(LW)y=WX.base*.5+f.alt*(WX.top-WX.base*.5);y=Math.max(y,g+18);a*=1-sm(dTop-100,dTop,g);
-    fArr.set([x,y,z,f.sz,a*.11*(LW?Math.min(1,fogAt(x,z)*1.3):dens),f.sd,g],i*7)});
+    fArr.set([x,y,z,f.sz,a*.11*(.3+.7*sm(700,7000,camS.d))*(LW?Math.min(1,fogAt(x,z)*1.3):dens),f.sd,g],i*7)});
   gl.useProgram(FG.p);setC(FG.U);gl.uniform3f(FG.U.cR,...xA);gl.uniform3f(FG.U.cU,...yA);
   const fcol=[.93,.97,.97].map((v,k)=>{const w=v+([1,.87,.78][k]-v)*sky.warm;return (w+([.4,.47,.56][k]-w)*sky.night)*(1-.18*cov)});
   gl.uniform3f(FG.U.fcol,...fcol);
   gl.bindVertexArray(fVao);gl.bindBuffer(gl.ARRAY_BUFFER,fBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,fArr);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,FOG.length);
   if(LW&&ffOk){gl.useProgram(SH.p);setC(SH.U);gl.uniform4f(SH.U.rb,...RB);gl.uniform3f(SH.U.fcol,...fcol);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,ftex);gl.uniform1i(SH.U.ft,0);
-    gl.bindVertexArray(shVao);for(let k=0;k<4;k++){gl.uniform1f(SH.U.hy,WX.base+(WX.top-WX.base)*k/3);gl.uniform1f(SH.U.lay,k/3);gl.uniform1f(SH.U.la,.42);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}}
+    gl.bindVertexArray(shVao);for(let k=0;k<4;k++){gl.uniform1f(SH.U.hy,WX.base+(WX.top-WX.base)*k/3);gl.uniform1f(SH.U.lay,k/3);gl.uniform1f(SH.U.la,.42*(.22+.78*sm(700,7000,camS.d)));gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}}
   if(rain>.02){const B=camS.d*.7,Hr=camS.d*.45,len=Hr*.05,sp=t*(.9+rain*.4),g0=land(camS.tx,camS.tz),sx=(W8?WX.wu:0)*.03*len,sz=(W8?WX.wv:0)*.03*len;
     for(let k=0;k<RNN;k++){const r=RNS[k],y=g0+((r[1]-sp*r[3])%1+1)%1*Hr,x=camS.tx+(r[0]-.5)*2*B,z=camS.tz+(r[2]-.5)*2*B,al=.2*rain*r[3];
       rnA.set([x,y,z,al,x+sx,y-len,z+sz,0],k*8)}
@@ -1261,7 +1398,8 @@ function frame(now){
       if(L.w)PQ.push({L,x:p[0],y:p[1],pr:(hot?100:0)+(L.area?(L.t>1?20:42):(L.t>1?30:50))+(L.vis?8:0)})}}
   const lvl=D>20000?0:D>9000?1:2;   // plane label detail: callsign / + route / + altitude
   for(const o of FL.values()){o.vis=0;o.want=0;const p=proj(o.dx,o.dy*EX,o.dz);if(!p||p[0]<0||p[0]>W||p[1]<0||p[1]>Hh)continue;
-    o.sx=p[0];o.sy=p[1];o.vis=1;if(o.fix.gnd||o.a<.3)continue;
+    o.sx=p[0];o.sy=p[1];o.vis=1;if(o.fix.gnd||o.a<.3||fol&&fol.p&&FL.get(fol.p)===o)continue;   // the card names the one being followed
+
     const ds=Math.hypot(o.dx-eye[0],o.dy*EX-eye[1],o.dz-eye[2]);PQ.push({o,x:p[0],y:p[1],pr:60-Math.min(25,ds/D*6)+(o.lv?8:0)})}
   PQ.sort((a,b)=>b.pr-a.pr);
   const placed=[],cap=coarse?5:lvl?12:8;let nP=0;

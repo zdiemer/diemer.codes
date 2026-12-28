@@ -10,6 +10,8 @@ building heights), from afternoon into night. Set in Sora and JetBrains Mono.
   `src/scripts/topo.js`: hand-written WebGL2, plus earcut for roof polygons.
   Each `<section>` in `src/pages/index.astro` is a waypoint; its camera lives
   in the `SHOT` table in that script, so add or reorder both together.
+  `src/scripts/ocean.js` makes the water: an FFT wave simulation, uploaded as slope textures.
+- `src/assets/me.jpg` — the photo in "Say hi" (or `.png`/`.webp`). Without one the section simply has none.
 - `public/topo/sfdata.json` — the map's terrain and buildings, prebuilt by
   `tools/topo/` (see its README for sources and how to rebuild)
 - `content/posts/` — **private submodule** (`zdiemer/diemer-codes-posts`);
@@ -23,6 +25,9 @@ git clone --recurse-submodules git@github.com:zdiemer/diemer.codes.git
 npm install
 npm run dev
 ```
+
+For live transit, weather and tides in dev, borrow a running copy's feeds:
+`kubectl -n web port-forward svc/diemer-codes 18080:80`, then `LIVE_ORIGIN=http://localhost:18080 npm run dev`.
 
 The posts submodule is private; cloning it needs a GitHub identity with
 access (CI needs a token with `repo` read on `zdiemer/diemer-codes-posts`).

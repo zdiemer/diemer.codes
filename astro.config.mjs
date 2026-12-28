@@ -1,20 +1,26 @@
 import { defineConfig } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
 
+const live = process.env.LIVE_ORIGIN;
+
 export default defineConfig({
   site: 'https://diemer.codes',
   trailingSlash: 'never',
   integrations: [sitemap()],
-  // `npm run dev` has no nginx in front of it: proxy the live-aircraft feed the same way (nginx.conf does it in production)
+  // `npm run dev` has no nginx in front of it. The aircraft feed is proxied straight to its source; the rest (511 needs a
+  // key) come from a running copy of the site: LIVE_ORIGIN=http://localhost:18080 npm run dev, with
+  // `kubectl -n web port-forward svc/diemer-codes 18080:80` alongside.
   vite: {
     server: {
-      proxy: {
-        '/flights.json': {
-          target: 'https://opendata.adsb.fi',
-          changeOrigin: true,
-          rewrite: () => '/api/v3/lat/37.77/lon/-122.44/dist/20',
-        },
-      },
+      proxy: live
+        ? Object.fromEntries(['/flights.json', '/bart.pb', '/transit.pb', '/wx', '/water'].map((p) => [p, live]))
+        : {
+            '/flights.json': {
+              target: 'https://opendata.adsb.fi',
+              changeOrigin: true,
+              rewrite: () => '/api/v3/lat/37.77/lon/-122.44/dist/20',
+            },
+          },
     },
   },
   markdown: {

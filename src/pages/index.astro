@@ -1,6 +1,12 @@
 ---
 import { getCollection } from 'astro:content';
+import { Image } from 'astro:assets';
 import Base from '../layouts/Base.astro';
+
+// the photo in "Say hi": drop one in as src/assets/me.jpg (or .png, .webp) and it appears
+const me = Object.values(
+  import.meta.glob<{ default: ImageMetadata }>('../assets/me.{jpg,jpeg,png,webp}', { eager: true }),
+)[0]?.default;
 
 const posts = (await getCollection('posts', ({ data }) => !data.draft))
   .sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf())
@@ -124,7 +130,10 @@ const jsonLd = {
       <div class="col">
         <div class="wp">San Francisco Bay</div>
         <div class="coord">37.7260° N · 122.3680° W</div>
-        <h2>Say hi</h2>
+        <div class="hi">
+          {me && <Image class="me" src={me} alt="Zach Diemer" width={160} height={160} fit="cover" densities={[1, 2]} />}
+          <h2>Say hi</h2>
+        </div>
         <a class="mail" href="mailto:zach@diemer.codes">zach@diemer.codes</a>
         <div class="links">
           <a href="https://github.com/zdiemer">GitHub</a>
@@ -144,15 +153,24 @@ const jsonLd = {
       >vertical ×1.5</button
     >
   </div>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"
+    ><filter id="retro" color-interpolation-filters="sRGB"
+      ><feColorMatrix type="matrix" values=".45 .9 .45 0 -.1 .45 .9 .45 0 -.1 .45 .9 .45 0 -.1 0 0 0 1 0"></feColorMatrix><feComponentTransfer
+        ><feFuncR type="discrete" tableValues=".03 .1 .36 .85"></feFuncR><feFuncG type="discrete" tableValues=".13 .33 .67 .96"></feFuncG><feFuncB
+          type="discrete" tableValues=".17 .36 .58 .78"></feFuncB></feComponentTransfer
+      ></filter
+    ></svg
+  >
   <button id="explore" class="xbtn" type="button" aria-pressed="false" hidden>
     <svg viewBox="0 0 16 16" aria-hidden="true"
       ><path d="M1 6V1h5M10 1h5v5M15 10v5h-5M6 15H1v-5" fill="none" stroke="currentColor" stroke-width="1.8"
       ></path></svg
     ><span>Explore the map</span>
   </button>
+  <aside id="card" aria-label="Following" hidden><button type="button" aria-label="Stop following">×</button><div></div></aside>
   <div class="xhint" aria-hidden="true">
-    <span class="fine">Drag to move · right-drag or shift-drag to turn and tilt · scroll to zoom · Esc to exit</span>
-    <span class="coarse">Drag to move · pinch to zoom · twist to turn</span>
+    <span class="fine">Drag to move · right-drag or shift-drag to turn and tilt · scroll to zoom · click a plane, bus, train or ferry to follow it · Esc to exit</span>
+    <span class="coarse">Drag to move · pinch to zoom · twist to turn · tap a plane or bus to follow it</span>
   </div>
 </Base>
 
@@ -181,7 +199,9 @@ section{min-height:100svh;display:flex;align-items:center;padding-block:100px}
 .post{display:block;color:var(--ink);text-decoration:none;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:20px 0;margin-top:16px}
 .post small{color:var(--dim)}.post strong{display:block;font-size:28px;font-weight:800;margin:4px 0}
 .post:hover strong{color:var(--acc)}
-.mail{display:inline-block;font-weight:800;font-size:clamp(26px,3.6vw,44px);color:var(--ink);text-decoration:none;border-bottom:3px solid var(--acc);padding-bottom:4px;margin:6px 0 20px;overflow-wrap:anywhere}
+.mail{display:inline-block;font-weight:800;font-size:clamp(22px,3.6vw,40px);white-space:nowrap;color:var(--ink);text-decoration:none;border-bottom:3px solid var(--acc);padding-bottom:4px;margin:6px 0 20px}
+.hi{display:flex;align-items:center;gap:18px}
+.me{display:block;flex:none;width:80px;height:80px;border-radius:50%;object-fit:cover;border:2px solid var(--line)}
 .links{display:flex;gap:22px;flex-wrap:wrap}.links a{color:var(--dim);padding:10px 0}
 .hud{position:fixed;z-index:4;left:max(5vw,16px,env(safe-area-inset-left,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));font:500 12px/1.4 "JetBrains Mono",ui-monospace,monospace;color:var(--dim);display:flex;gap:8px 18px;align-items:center;flex-wrap:wrap;max-width:calc(100vw - max(5vw,16px) - 230px)}   /* wraps before the explore button */
 .hud b{color:var(--ink);font-weight:500}
@@ -227,6 +247,14 @@ body.explore canvas#gl{touch-action:none;cursor:grab}body.explore canvas#gl.drag
 body.explore .xhint{display:block;animation:xh 8s forwards}@keyframes xh{0%,80%{opacity:1}100%{opacity:0}}
 .xhint .coarse{display:none}@media(pointer:coarse){.xhint .fine{display:none}.xhint .coarse{display:inline}}
 @media(max-width:760px){.xbtn{top:calc(env(safe-area-inset-top,0px) + 62px);bottom:auto}}
+#card{display:none;position:fixed;z-index:6;right:max(16px,env(safe-area-inset-right,0px));top:calc(env(safe-area-inset-top,0px) + 18px);width:min(290px,calc(100vw - 32px));font:500 12px/1.45 var(--mono);color:var(--ink);background:rgba(var(--sc),.86);border:1px solid var(--line);border-radius:14px;padding:14px 16px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+body.explore #card:not([hidden]){display:block}body.following .xhint{display:none!important}
+#card b{font:700 16px/1.25 Sora,sans-serif}#card i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px}
+#card p{margin:4px 0 0;font-size:13px;color:var(--ink)}#card dl{margin:10px 0 0}#card dl div{display:grid;grid-template-columns:7.6em minmax(0,1fr);gap:8px;padding:3px 0}
+#card dt{color:var(--dim)}#card dd{margin:0;overflow-wrap:anywhere}
+#card button{position:absolute;right:6px;top:6px;width:36px;height:36px;font:400 20px/1 Sora,sans-serif;color:var(--dim);background:none;border:0;cursor:pointer}#card button:hover{color:var(--ink)}
+html.retro canvas#gl{image-rendering:pixelated;filter:url(#retro)}html.retro #labels span,html.retro .fl{border-radius:0;text-transform:uppercase}
+@media(max-width:760px){#card{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 16px)}}
 .key{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:12px;margin-top:14px;max-width:none}
 .key svg{width:12px;height:12px;vertical-align:-1px;margin-right:4px}.key a{color:var(--acc);text-decoration:none}
 </style>
