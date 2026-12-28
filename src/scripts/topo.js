@@ -320,7 +320,7 @@ const LM=[
   ['The Campanile',37.87211,-122.25781,94,'UC Berkeley, 94 m',18000],['Claremont Hotel',37.85895,-122.24205,40,'1915',9000],['Oakland Temple',37.80782,-122.1991,52,'52 m',12000],['Oakland City Hall',37.80531,-122.27257,98,'98 m',8000],
   ['Oakland Coliseum',37.7516,-122.2005,30,'1966',12000],['USS Hornet',37.77275,-122.30285,30,'Alameda Point',9000],['Port of Oakland',37.7952,-122.2985,60,'35 ship-to-shore cranes',16000],
   ['Hoover Tower',37.42762,-122.16699,87,'Stanford, 87 m',18000],['Apple Park',37.33484,-122.00902,24,'Cupertino',16000],['Googleplex',37.422,-122.0841,16,'Mountain View',10000],['Hangar One',37.41275,-122.0545,60,'Moffett Field',18000],
-  ['Levi’s Stadium',37.40317,-121.96983,59,'Santa Clara',14000],['SAP Center',37.33285,-121.90132,34,'San Jose',9000],['Cow Palace',37.70676,-122.4188,30,'Daly City',8000],
+  ['Levi’s Stadium',37.40317,-121.96983,59,'Santa Clara',14000],['SAP Center',37.33285,-121.90132,34,'San Jose',9000],['Cow Palace',37.70676,-122.4188,30,'Daly City',8000],['Taco Bell Cantina',37.597185,-122.50375,9,'on the beach, Pacifica',16000],
   ['Al Zampa Bridge',38.0605,-122.2261,125,'Carquinez Strait',22000],['Benicia–Martinez Bridge',38.0415,-122.1255,50,'2.7 km',18000],['Dumbarton Bridge',37.5068,-122.1185,32,'2.6 km',18000],
  ].map(([n,a,o,h,cap,r])=>({n,ll:[a,o],h,cap,r,t:r>=16000?1:2,off:1})),
  ...[['Oakland',37.8088,-122.2620,40000],['Berkeley',37.8680,-122.2790,26000],['San Jose',37.3362,-121.8906,60000],['Richmond',37.9358,-122.3478,24000],['Alameda',37.7652,-122.2416,20000],['Hayward',37.6688,-122.0808,26000],['Fremont',37.5483,-121.9886,30000],
@@ -678,6 +678,7 @@ async function buildRegionBld(){const u=await RBP;if(!u||!RG)return;
   let v=0,ii=0,kr=0,ko=0,kd=0,last=performance.now();
   for(const t of TT){const ox=RG.x0+t.i*TS,oz=RG.z0+t.j*TS,T={x:ox,z:oz,s:ii,big:0,n:0,h:0,y:0};let gm=0,hm=0;
     const put=(n,h)=>{let bs=1e9,x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(let k=0;k<n;k++){const x=ox+fl[k*2],z=oz+fl[k*2+1];bs=Math.min(bs,land(x,z));x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z)}
+      if(Math.hypot((x0+x1)/2-TACO[0],(z0+z1)/2-TACO[1])<14)return;   // modelled by hand
       gm=Math.max(gm,bs);hm=Math.max(hm,bs+h);const v0=v;
       for(let j=Math.max(0,Math.floor((z0-RG.z0)/RG.cell));j<=Math.min(RG.nz-1,Math.floor((z1-RG.z0)/RG.cell));j++)for(let i=Math.max(0,Math.floor((x0-RG.x0)/RG.cell));i<=Math.min(RG.nx-1,Math.floor((x1-RG.x0)/RG.cell));i++)RR[j*RG.nx+i]=Math.max(RR[j*RG.nx+i],bs+h);   // roof grid, so the explore camera stays above these too
       for(const hh of[0,h])for(let k=0;k<n;k++){V[v*4]=Math.round(fl[k*2]*5);V[v*4+1]=Math.round(fl[k*2+1]*5);V[v*4+2]=Math.round(bs*4)-(hh?0:4);V[v*4+3]=Math.round(hh*4);v++}
@@ -850,7 +851,7 @@ const TD=new TextDecoder(),pbS=(u,f,n)=>f[n]?TD.decode(u.subarray(f[n][0][0],f[n
 const TV=new Map(),trnEl=document.getElementById('trn');let TS=null,BT=null,trVao=null,trR=[],tvN=0;
 // vehicle instances, one array per model (0 bus, 1 light rail, 2 BART, 3 bilevel, 4 ferry, 5 cable car):
 // x y z heading | length width height alpha | livery rgb, pitch | accent rgb, flags (1 lead car, 2 last car)
-const VC=[2600,700,800,320,160,160,80,80,80,160,160,260,60],VI=VC.map(c=>new Float32Array(c*16)),VN=VC.map(()=>0);let liveF=0;
+const VC=[2600,700,800,320,160,160,80,80,80,160,160,260,60,1],VI=VC.map(c=>new Float32Array(c*16)),VN=VC.map(()=>0);let liveF=0;
 function vput(m,x,y,z,h,L,W,H,a,c1,pt,c2,fl){if(VN[m]>=VC[m])return;const o=VN[m]++*16,A=VI[m];
   A[o]=x;A[o+1]=y;A[o+2]=z;A[o+3]=h;A[o+4]=L;A[o+5]=W;A[o+6]=H;A[o+7]=a;A[o+8]=c1[0];A[o+9]=c1[1];A[o+10]=c1[2];A[o+11]=pt;A[o+12]=c2[0];A[o+13]=c2[1];A[o+14]=c2[2];A[o+15]=fl}
 const SILVER=[.8,.83,.85],BUSC={m:0,n:1,cl:12,gap:0,W:2.55,H:3.2},FERRYC={m:4,n:1,cl:40,gap:0,W:11,H:9,c1:[.95,.97,.97],c2:[.16,.3,.42]},
@@ -1107,6 +1108,8 @@ function stepBoats(t,dt,eye,PV,W,Hh){if(!SHIPS.size)return;const kpx=2*Math.tan(
     const f=Math.max(1,ds*kpx*(b.v?small?6:10:small?3.5:7)/b.L),roll=small?Math.sin(t*.9+b.id%7)*.014:0;
     vput(b.m,b.dx,y,b.dz,b.dh,b.L*f,b.W*f,b.H*f,fa,b.c1,roll,b.c2,3)}
   tvN=VN.reduce((a,b)=>a+b,0)}
+const TACO=toXZ(37.597185,-122.50375);
+function stepTaco(eye){if(!RG||Math.hypot(TACO[0]-eye[0],eye[1],TACO[1]-eye[2])>9000)return;vput(13,TACO[0],land(...TACO),TACO[1],27*Math.PI/180,26,17,8,1,[.44,.29,.19],0,[.44,.16,.51],3);tvN++}
 // wakes, longer behind a faster ship and wider behind a bigger one
 function boatWakes(wq){for(const b of SHIPS.values()){if(b.dx==null||!b.mv||b.a<.3||b.v<1.5||!b.vis&&b.sx==null)continue;const fx=Math.sin(b.dh),fz=-Math.cos(b.dh),y=wtr(b.dx,b.dz)+.3,st=Math.max(9,b.v*2.6+b.L*.07),sx=b.dx-fx*b.L*.48,sz=b.dz-fz*b.L*.48,hw=b.W*.3;
     for(let k=0;k<WK&&wq+24<=wArr.length;k++){const a=k*st,c=(k+1)*st,al=.45*(1-k/WK)*b.a;
@@ -1190,6 +1193,10 @@ const VMOD=(()=>{const T=[],R=[];
   // 12 cruise ship (290 x 36 m)
   model(290,36,58,()=>{const q=hull(290,36,50);prY(q,-1.5,1.2,4,4);prY(q,1.2,14,0,5);house(17.6,14,36,-128,88,7);house(15.5,36,44,-110,70,3);box(-17.9,17.9,36,38.8,74,86,1);box(-5,5,44,56,-72,-56,4);box(-11,11,44,45,-40,30,2);box(-.6,.6,44,57,60,61,5);
     for(const x of[-18,18])for(let z=-105;z<60;z+=18)box(x-.7,x+.7,17,19.6,z,z+11,4)});
+  // 13 the Taco Bell on Pacifica State Beach: brown wood under a shingled gable, glass and a deck on the ocean side (-x)
+  model(26,17,8,()=>{box(-8.5,8.5,-1.5,3.4,-13,13,0);box(-8.6,-8.4,.7,2.9,-12,12,1);box(-7.5,7.5,.7,2.8,12.9,13.1,1);box(-7.5,7.5,.7,2.8,-13.1,-12.9,1);for(let z=-12;z<12.1;z+=4)box(-8.75,-8.3,0,3.4,z-.15,z+.15,0);
+    prZ([[-9.6,3.2],[9.6,3.2],[0,7.2]],-14,14,2);box(-12.5,-8.5,-1.5,.35,-11,11,2);box(-12.6,-12.4,.35,1.3,-11,11,0);
+    box(-2.2,2.2,3.7,5.7,14,14.3,4);box(-.8,.8,4.2,5.3,14.3,14.4,6);box(11.9,12.3,-1.5,6,8,8.4,3);box(11.8,12.4,5,8.4,6.4,10,4);box(11.7,12.5,5.7,7.6,7.2,9.2,6)});
   return{V:new Float32Array(T),R}})();
 const vhVao=gl.createVertexArray();gl.bindVertexArray(vhVao);
 gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,VMOD.V,gl.STATIC_DRAW);
@@ -1551,7 +1558,7 @@ function frame(now){
     for(let k=0;k<WK;k++){const a=lanePos(bt.l,bt.s-bt.d*k*22),b=lanePos(bt.l,bt.s-bt.d*(k+1)*22),al=.55*(1-k/WK);wArr.set([a[0],1,a[2],al,b[0],1,b[2],al*.8],wq);wq+=8}}
   for(const L of AVL){const bl=(t*.75+L.i*.37)%1<.5?1:.15;put(L.x,L.y,L.z,3.4,1,.16,.1,(.25+.75*Nn)*bl*(reduce?1:1))}
   for(const L of LH){const ph=(t/5)%1,fl=reduce?1:Math.exp(-Math.pow((ph-.1)/.035,2));put(L.x,L.y,L.z,3+6*fl,1,.96,.85,(.3+.7*Nn)*(.2+.8*fl))}
-  const flq=stepFlights(t,dt,put,Nn,eye);stepTransit(t,dt,eye,PV,W,Hh);stepBoats(t,dt,eye,PV,W,Hh);
+  const flq=stepFlights(t,dt,put,Nn,eye);stepTransit(t,dt,eye,PV,W,Hh);stepBoats(t,dt,eye,PV,W,Hh);stepTaco(eye);
   wq=boatWakes(ferryWakes(wq));
   if(tvN){gl.depthMask(true);gl.useProgram(VH.p);setC(VH.U);gl.bindVertexArray(vhVao);gl.bindBuffer(gl.ARRAY_BUFFER,vhBuf);
     for(let m=0;m<VI.length;m++)if(VN[m]){gl.bufferSubData(gl.ARRAY_BUFFER,0,VI[m],0,VN[m]*16);gl.drawArraysInstanced(gl.TRIANGLES,VMOD.R[m][0],VMOD.R[m][1],VN[m])}
