@@ -277,7 +277,7 @@ gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMEN
 // ---------- landmarks (positions from OpenStreetMap) ----------
 const GG_S=[[37.8140578,-122.477758],[37.8140348,-122.4780687]],GG_N=[[37.825546,-122.4791003],[37.825523,-122.479411]];
 const YBP=[[6489,-4327],[6604,-4461]];   // Yerba Buena Tunnel's portals (OSM)
-const BAYT=[[37.7908052,-122.3859886],[37.7956457,-122.3807966],[37.8008518,-122.3752397],[37.8056881,-122.3700471]],SAS=[37.8152666,-122.3583708];
+const BAYT=[[37.7908052,-122.3859886],[37.7956457,-122.3807966],[37.8008518,-122.3752397],[37.8056881,-122.3700471]],SAS=[37.8153174,-122.3584169];
 const SUTRO=toXZ(37.75524,-122.4529);
 const LM=[
  {n:'Golden Gate Bridge',ll:[37.8199,-122.4786],h:227,cap:'towers 227 m',t:1,hot:'lab'},
@@ -398,10 +398,13 @@ const bvGG=bridgeV.length/4;
   const SE=Math.max(...decks.map(P=>Math.max(sAx(...P[0]),sAx(...P[P.length-1]))));
   eY=(x,z)=>{const s=sAx(x,z);if(s<=K0)return inTile(x,z)?Math.max(land(x,z)+1,58):58;const u=Math.min(1,(s-K0)/(SE-K0)),sm=u*u*(3-2*u);return 58-55*(.55*u+.45*sm)};
   for(const[k,P]of decks.entries()){const y=k?upY:eY;deck(P,y,k?25:24,k?3:5,3);mkLane(P,(x,z)=>y(x,z)+1.5,2)}
-  EAST={sT,ea,ep,S0,S1,K0,SE,decks,sAx};
+  // the suspension span lies along its own straight stretch of roadway, 36 degrees north of east; only past it do the decks bend
+  // round toward Oakland, so the average line ea is no guide here
+  const ua=nrm([466.5,-336]),up=[-ua[1],ua[0]],uAx=(x,z)=>(x-sT[0])*ua[0]+(z-sT[1])*ua[1];
+  EAST={sT,ua,up,S0,S1,K0,SE,decks,sAx,uAx};
   // the cable: one plane along each deck's outer edge, pulled in to the tower's saddles
-  for(const P of decks){let off=0,n=0;for(const q of P){const s=sAx(...q);if(s>S0&&s<S1){off+=(q[0]-sT[0])*ep[0]+(q[1]-sT[1])*ep[1];n++}}if(!n)continue;off/=n;
-    const sg=Math.sign(off),o=off+sg*11,A=add(add(sT,mul(ea,S0)),mul(ep,o)),T=add(sT,mul(ep,sg*4)),B=add(add(sT,mul(ea,S1)),mul(ep,o));
+  for(const P of decks){let off=0,n=0;for(const q of P){const s=uAx(...q);if(s>S0&&s<S1){off+=(q[0]-sT[0])*up[0]+(q[1]-sT[1])*up[1];n++}}if(!n)continue;off/=n;
+    const sg=Math.sign(off),o=off+sg*11,A=add(add(sT,mul(ua,S0)),mul(up,o)),T=add(sT,mul(up,sg*4)),B=add(add(sT,mul(ua,S1)),mul(up,o));
     span(A,T,eY(...A)+2,158,10,24,eY,1);span(T,B,158,eY(...B)+2,24,48,eY,1)}}
 const bridgeCount=bridgeV.length/4;
 // paint: Golden Gate International Orange (the site accent), the west span's grey, the east span's white; .a = night lighting
@@ -1245,15 +1248,15 @@ async function buildCity(){
       for(const sd of[-12,12])obox(add(c,mul(pp,sd)),ax,5,2.6,0,9,159,3.2,2,IBW);
       for(const h of[30,88,122,148])obox(c,ax,2.2,11,0,h,h+(h>140?6:3.5),null,null,IBW)}}
   if(EAST){ // east span: the four-legged white tower with its shear links, the big deck piers, and the skyway's columns
-    const{sT,ea,ep,S1,K0,SE,decks,sAx}=EAST;
-    obox(sT,ea,13,13,0,-2,6,null,null,IBE);
-    for(const i of[-1,1])for(const j of[-1,1])obox(add(sT,add(mul(ea,i*4.6),mul(ep,j*4.6))),ea,2.6,2.6,0,6,160,1.9,1.9,IBE);
-    for(let h=24;h<156;h+=19){obox(sT,ea,.7,6.6,0,h,h+1.4,null,null,IBE);obox(sT,ea,6.6,.7,0,h,h+1.4,null,null,IBE)}
-    obox(sT,ea,6.8,6.8,0,154,160.5,null,null,IBE);
-    const at=(P,s)=>{for(let i=1;i<P.length;i++){const a=sAx(...P[i-1]),b=sAx(...P[i]);if((a-s)*(b-s)<=0&&a!==b)return add(P[i-1],mul(sub(P[i],P[i-1]),(s-a)/(b-a)))}return null};
-    for(const P of decks){const e=at(P,S1);if(e)obox(e,ea,5,11,0,-2,eY(...e)-5,null,null,IBE);
-      for(let s=-640;s<-190;s+=74){const q=at(P,s);if(!q)continue;const g=land(...q),y=eY(...q)-4.5;if(y-g>6)obox(q,ea,1.8,5,g-3,0,y-g+3,null,null,IBE)}
-      for(let s=K0+120;s<SE-60;s+=160){const q=at(P,s);if(!q)continue;const y=eY(...q)-5;if(y<4)break;obox(q,ea,2.4,6,0,-1,y,null,null,IBE)}}}
+    const{sT,ua,up,S1,K0,SE,decks,sAx,uAx}=EAST;
+    obox(sT,ua,13,13,0,-2,6,null,null,IBE);
+    for(const i of[-1,1])for(const j of[-1,1])obox(add(sT,add(mul(ua,i*4.6),mul(up,j*4.6))),ua,2.6,2.6,0,6,160,1.9,1.9,IBE);
+    for(let h=24;h<156;h+=19){obox(sT,ua,.7,6.6,0,h,h+1.4,null,null,IBE);obox(sT,ua,6.6,.7,0,h,h+1.4,null,null,IBE)}
+    obox(sT,ua,6.8,6.8,0,154,160.5,null,null,IBE);
+    const at=(P,s,f=sAx)=>{for(let i=1;i<P.length;i++){const a=f(...P[i-1]),b=f(...P[i]);if((a-s)*(b-s)<=0&&a!==b){const q=add(P[i-1],mul(sub(P[i],P[i-1]),(s-a)/(b-a)));q.d=nrm(sub(P[i],P[i-1]));return q}}return null};   // .d: the way the deck runs there, for a column square to it
+    for(const P of decks){const e=at(P,S1,uAx);if(e)obox(e,e.d,5,11,0,-2,eY(...e)-5,null,null,IBE);
+      for(let s=-640;s<-190;s+=74){const q=at(P,s);if(!q)continue;const g=land(...q),y=eY(...q)-4.5;if(y-g>6)obox(q,q.d,1.8,5,g-3,0,y-g+3,null,null,IBE)}
+      for(let s=K0+120;s<SE-60;s+=160){const q=at(P,s);if(!q)continue;const y=eY(...q)-5;if(y<4)break;obox(q,q.d,2.4,6,0,-1,y,null,null,IBE)}}}
   { // Salesforce Tower (Pelli Clarke Pelli): 54 m rounded-square base from the OSM outline, curved glass corners,
     // a gentle obelisk taper to the 296 m roof, then the open crown to 326 m
     const wAt=y=>y<=280?54.3-10.5*Math.pow(y/280,1.7):43.8-10.8*Math.pow((y-280)/46,1.3);
