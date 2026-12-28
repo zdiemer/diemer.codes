@@ -4,8 +4,12 @@ const TZ = 'America/Los_Angeles';
 const PARTS = new Intl.DateTimeFormat('en-US', { timeZone: TZ, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
 export const sfNow = (ms) => { const o = {}; for (const p of PARTS.formatToParts(new Date(ms))) o[p.type] = +p.value; return o; };
 
-// ?show=christmas | newyear | july4 | giants | smoke: see it out of season
-export const FORCE = new URLSearchParams(location.search).get('show');
+// ?show opens a row of buttons for seeing these out of season; ?show=giants (or any other id here) starts on that one
+export const SHOWN = [['', 'Today'], ['christmas', 'Christmas'], ['newyear', 'New Year’s'], ['july4', 'Fourth of July'], ['giants', 'Giants game'], ['quakes', 'Earthquakes'], ['smoke', 'Wildfire smoke']];
+const asked = new URLSearchParams(location.search).get('show');
+export const PREVIEW = asked !== null;
+export let FORCE = SHOWN.some(([k]) => k && k === asked) ? asked : null;
+export const setShow = (k) => { FORCE = k || null; };
 
 export function holiday(ms) {
   const d = sfNow(ms), min = d.hour * 60 + d.minute;

@@ -20,8 +20,8 @@ const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'CollectionPage',
   name: 'Projects — diemer.codes',
-  url: 'https://diemer.codes/projects',
-  author: { '@type': 'Person', name: 'Zach Diemer', url: 'https://diemer.codes' },
+  url: 'https://zach.diemer.codes/projects',
+  author: { '@type': 'Person', name: 'Zach Diemer', url: 'https://zach.diemer.codes' },
 };
 ---
 
@@ -45,6 +45,29 @@ const jsonLd = {
     }
   </main>
 </Base>
+
+<script>
+  // when each project was last pushed to
+  const ago = (iso: string) => {
+    const at = new Date(iso), d = Math.floor((Date.now() - at.getTime()) / 864e5);
+    if (d < 1) return 'today';
+    if (d < 2) return 'yesterday';
+    if (d < 31) return `${d} days ago`;
+    if (d < 365) { const m = Math.max(1, Math.round(d / 30.4)); return m === 1 ? 'a month ago' : `${m} months ago`; }
+    return String(at.getFullYear());
+  };
+  fetch('/updated.json').then((r) => (r.ok ? r.json() : {})).then((when: Record<string, string>) => {
+    for (const li of document.querySelectorAll<HTMLElement>('.pj')) {
+      const iso = when[li.dataset.name ?? ''];
+      if (!iso) continue;
+      const t = document.createElement('time');
+      t.dateTime = iso;
+      t.textContent = `updated ${ago(iso)}`;
+      t.title = new Date(iso).toLocaleDateString('en-US', { dateStyle: 'long' });
+      li.append(t);
+    }
+  }).catch(() => {});
+</script>
 
 <style>
   .wp a { color: inherit; text-decoration: none; }

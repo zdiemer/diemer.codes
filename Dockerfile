@@ -60,6 +60,15 @@ RUN set -eux; \
     grep -qr 'topo/sfdata.json' dist/index.html dist/_astro/; \
     grep -q 'og:image' dist/index.html
 
+# ---------------------------------------------------------------- posts stage
+# Runs beside nginx (posts-sync.sh): the same source and dependencies, rebuilding when the posts repo changes. Pushed as
+# <tag>-posts. It holds no credential; the chart mounts a read-only deploy key.
+FROM build AS posts
+RUN apk add --no-cache git openssh-client && rm -rf dist content/posts && chown -R node:node /src
+COPY posts-sync.sh updated.mjs known_hosts ./
+USER 1000
+CMD ["/src/posts-sync.sh"]
+
 # -------------------------------------------------------------- runtime stage
 # Same base as web/old-diemer-codes and web/kelsey-green: uid 101, binds 8080,
 # proven on this cluster under readOnlyRootFilesystem.

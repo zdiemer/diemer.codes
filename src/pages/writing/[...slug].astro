@@ -16,7 +16,7 @@ const { Content } = await render(post);
 const date = post.data.date.toISOString().slice(0, 10);
 const fmt = (d: Date) =>
   d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-const url = `https://diemer.codes/writing/${post.id}`;
+const url = `https://zach.diemer.codes/writing/${post.id}`;
 
 const jsonLd = {
   '@context': 'https://schema.org',
@@ -27,11 +27,11 @@ const jsonLd = {
   keywords: post.data.tags.join(', '),
   url,
   mainEntityOfPage: url,
-  image: 'https://diemer.codes/og.png',
+  image: 'https://zach.diemer.codes/og.png',
   author: {
     '@type': 'Person',
     name: 'Zach Diemer',
-    url: 'https://diemer.codes',
+    url: 'https://zach.diemer.codes',
   },
 };
 ---

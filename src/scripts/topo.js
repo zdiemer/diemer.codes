@@ -1,7 +1,7 @@
 // Topographic San Francisco: a WebGL2 flight over real terrain, bathymetry and ~165k LiDAR-height buildings,
 // driven by scroll. Data comes from /topo/sfdata.json (built by tools/topo); no rendering library, just earcut for roofs.
 // Sections in <main> are the waypoints, in order; SHOT below holds one camera per section.
-import {FORCE,holiday,fireworks,fetchQuakes,quakeText,fetchGame,fetchAlerts,fetchAir} from './events.js';
+import {FORCE,PREVIEW,SHOWN,setShow,holiday,fireworks,fetchQuakes,quakeText,fetchGame,fetchAlerts,fetchAir} from './events.js';
 import earcut from 'earcut';
 import {makeOcean,makeNoise,PATCH} from './ocean.js';
 
@@ -691,16 +691,23 @@ let ROOF=null,RR=null;const surf=(x,z)=>{let s=land(x,z);if(ROOF&&inTile(x,z)){c
 
 // ---------- events: holidays, fireworks, Giants, earthquakes, alerts, air (what is on is decided in events.js) ----------
 let HOL=holiday(Date.now());setInterval(()=>HOL=holiday(Date.now()),15000);
-if(FORCE&&FORCE!=='smoke'){live=false;TEL.fill(-13);if(tmBtn){tmBtn.textContent='tour';tmBtn.setAttribute('aria-pressed','false')}}   // ?show=…: after dark, whatever the hour
+// the preview row (?show): each button turns one event on and takes the camera to where it is best seen; no reload
+const SEE={christmas:[37.7958,-122.3975,322,13,1900],newyear:[37.7975,-122.3890,285,9,2700],july4:[37.8115,-122.4180,195,7,3000],giants:[37.7781,-122.3880,300,17,1300],quakes:[37.7800,-121.9650,20,48,24000]},TEL0=TEL.slice(),live0=live;
+function preview(k){setShow(k);const night=['christmas','newyear','july4','giants'].includes(k);live=night?false:live0;TEL.splice(0,TEL.length,...(night?TEL0.map(()=>-13):TEL0));
+  if(tmBtn){tmBtn.textContent=live?'live':'tour';tmBtn.setAttribute('aria-pressed',String(live))}
+  HOL=holiday(Date.now());HRT=-99;pollGame().then(()=>{if(k==='giants')HRT=performance.now()/1000+1});pollCity();
+  const v=SEE[k];if(v){if(!free)enterExplore();if(free){unfollow();const[tx,tz]=toXZ(v[0],v[1]);Object.assign(free,{tx,tz,hd:v[2],pt:v[3],d:v[4]})}}else if(free)exitExplore();
+  document.querySelectorAll('#shows button').forEach(b=>b.setAttribute('aria-pressed',String(b.value===k)))}
+if(PREVIEW){const n=document.createElement('nav');n.id='shows';n.setAttribute('aria-label','Preview map events');for(const[k,l]of SHOWN){const b=document.createElement('button');b.type='button';b.value=k;b.textContent=l;b.onclick=()=>preview(k);n.append(b)}document.body.append(n)}
 const EC=[[37.79462,-122.39975],[37.79495,-122.39815],[37.79518,-122.39668],[37.79545,-122.39590]].map(q=>toXZ(...q)),ECB=[];
 const SHOWS={newyear:[[37.7988,-122.3893],[37.7915,-122.3852],[37.8035,-122.3965]],july4:[[37.8112,-122.4262],[37.8128,-122.4098],[37.8125,-122.4180]],cove:[[37.7768,-122.3868]]};
 for(const k in SHOWS)SHOWS[k]=SHOWS[k].map(q=>toXZ(...q));
 const PARK=LM.find(L=>L.n==='Oracle Park'),TREES=[[37.78795,-122.40752,25],[37.80865,-122.40985,18]].map(([a,o,h])=>{const[x,z]=toXZ(a,o);return{x,z,h,y:Math.max(0,land(x,z))}});
-let GAME=null,HRT=-99,QK=[],qkN=0,ecN=0;const qkVao=gl.createVertexArray(),qkBuf=gl.createBuffer(),ecVao=gl.createVertexArray(),ecBuf=gl.createBuffer(),pqVao=gl.createVertexArray(),pqBuf=gl.createBuffer();
+let gameT=0,GAME=null,HRT=-99,QK=[],qkN=0,ecN=0;const qkVao=gl.createVertexArray(),qkBuf=gl.createBuffer(),ecVao=gl.createVertexArray(),ecBuf=gl.createBuffer(),pqVao=gl.createVertexArray(),pqBuf=gl.createBuffer();
 for(const[v,b]of[[qkVao,qkBuf],[ecVao,ecBuf],[pqVao,pqBuf]]){gl.bindVertexArray(v);gl.bindBuffer(gl.ARRAY_BUFFER,b);const l=gl.getAttribLocation(LN.p,'a');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.FLOAT,false,0,0)}
 function stepEvents(t,put,Nn,eye,room){const dTo=(x,z)=>Math.max(200,Math.hypot(x-eye[0],eye[1],z-eye[2]));
   if(HOL.show&&Nn>.35&&!reduce){const S=coarse?SHOWS[HOL.show].slice(0,1):SHOWS[HOL.show];fireworks(t,S,HOL.k,put,EX,dTo(...S[0]),room())}
-  if(t-HRT<16&&!reduce)fireworks(t,SHOWS.cove,1,put,EX,dTo(...SHOWS.cove[0]),room());
+  if(t>HRT&&t-HRT<16&&!reduce)fireworks(t,SHOWS.cove,1,put,EX,dTo(...SHOWS.cove[0]),room());
   if(GAME&&GAME.state==='Live'&&Nn>.05&&room()>9){const d=dTo(PARK.x,PARK.z),g=Math.min(130,150000/d);   // the park's light towers, and the lit field between them
     for(let k=0;k<7;k++){const a=k/7*6.2832+.4;put(PARK.x+Math.cos(a)*105,PARK.g+44,PARK.z+Math.sin(a)*105,Math.max(3.4,Math.min(26,26000/d)),.95,.98,1,.95*Nn)}
     put(PARK.x,PARK.g+20,PARK.z,g*1.5,.8,1,.86,.3*Nn)}
@@ -733,7 +740,7 @@ async function pollQuakes(){if(document.hidden)return;const d=await fetchQuakes(
     LM.push({n:s.mag,x:q.x,z:q.z,g:Math.max(0,land(q.x,q.z)),r:70000,t:1,off:1,quake:1,el,vis:0,occ:0})}}
 async function pollGame(){let wait=18e5;if(!document.hidden){const g=await fetchGame();if(g!==undefined){if(g&&GAME&&g.state==='Live'&&g.hr>GAME.hr)HRT=performance.now()/1000;GAME=g;
       const sp=PARK.el.querySelector('span'),sm=g?`<small>${esc(performance.now()/1000-HRT<16?'home run!':g.cap)}</small>`:'';if(PARK.cap!==sm){PARK.cap=sm;sp.innerHTML=PARK.n+sm;PARK.w=0}PARK.t=g&&g.state==='Live'?1:2;PARK.hot=g&&g.state==='Live'?'projects':PARK.hot0;}
-    if(GAME)wait=FORCE==='giants'?4000:GAME.state==='Live'?30000:GAME.state==='Preview'?3e5:18e5}else wait=60000;setTimeout(pollGame,wait)}
+    if(GAME)wait=FORCE==='giants'?4000:GAME.state==='Live'?30000:GAME.state==='Preview'?3e5:18e5}else wait=60000;clearTimeout(gameT);gameT=setTimeout(pollGame,wait)}
 async function pollCity(){if(document.hidden)return;const[al,air]=await Promise.all([fetchAlerts(),fetchAir()]);
   const a=document.getElementById('alert');if(a&&al){a.hidden=!al.length;a.textContent=al[0]||'';a.title=al.length>1?'Also: '+al.slice(1).join(', '):'Forecast and details at weather.gov'}
   if(air){WX.sk=sm(90,260,air.aqi);const e=document.getElementById('aqi');if(e)e.textContent=air.label}}
@@ -1180,9 +1187,9 @@ function stepBoats(t,dt,eye,PV,W,Hh){if(!SHIPS.size)return;const kpx=2*Math.tan(
     const fa=b.a*(me?1:(small?1-sm(b.v?14000:5000,b.v?24000:9000,ds):1));if(fa<.02)continue;
     const w=PV[3]*b.dx+PV[7]*y*EX+PV[11]*b.dz+PV[15];if(w<=0)continue;
     b.sx=((PV[0]*b.dx+PV[4]*y*EX+PV[8]*b.dz+PV[12])/w*.5+.5)*W;b.sy=(-(PV[1]*b.dx+PV[5]*y*EX+PV[9]*b.dz+PV[13])/w*.5+.5)*Hh;b.vis=b.sx>0&&b.sx<W&&b.sy>0&&b.sy<Hh&&fa>.3;
-    // true size, but never so small that it cannot be made out
+    // true size, but never so small that it cannot be made out (nor, when enlarged, so tall that it pokes through a bridge)
     const f=Math.max(1,ds*kpx*(b.v?small?6:10:small?3.5:7)/b.L),roll=small?Math.sin(t*.9+b.id%7)*.014:0;
-    vput(b.m,b.dx,y,b.dz,b.dh,b.L*f,b.W*f,b.H*f,fa,b.c1,roll,b.c2,3)}
+    vput(b.m,b.dx,y,b.dz,b.dh,b.L*f,b.W*f,Math.min(b.H*f,Math.max(b.H,55)),fa,b.c1,roll,b.c2,3)}
   tvN=VN.reduce((a,b)=>a+b,0)}
 const TACO=toXZ(37.597185,-122.50375);
 function stepTaco(eye){if(!RG||Math.hypot(TACO[0]-eye[0],eye[1],TACO[1]-eye[2])>9000)return;vput(13,TACO[0],land(...TACO),TACO[1],27*Math.PI/180,26,17,8,1,[.44,.29,.19],0,[.44,.16,.51],3);tvN++}
@@ -1622,8 +1629,11 @@ function frame(now){
   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
   gl.useProgram(LN.p);setC(LN.U);gl.bindVertexArray(lVao);gl.uniform1f(LN.U.lift,0);gl.uniform1f(LN.U.ef,1);
   gl.uniform3f(LN.U.col,.95+.05*Nn,.99-.24*Nn,.98-.54*Nn);gl.uniform1f(LN.U.am,1+.9*Nn);if(!stVao)gl.drawArrays(gl.LINES,0,roadCount);
+  // bridge decks and cables leave no depth behind, so they are drawn after the ships and trains: what is behind a cable stays behind it
+  const drawBridges=()=>{gl.useProgram(LN.p);setC(LN.U);gl.bindVertexArray(lVao);gl.uniform1f(LN.U.lift,0);gl.uniform1f(LN.U.ef,1);gl.uniform1f(LN.U.fd,0);
   gl.uniform1f(LN.U.am,1+.3*Nn);for(const[i0,i1,c,b]of[[0,bvGG,[1,.42,.29],0],[bvGG,bvW,[.8,.84,.87],1],[bvW,bridgeCount,[.96,.97,.96],0]]){gl.uniform3f(LN.U.col,...c);gl.uniform1f(LN.U.bl,b);gl.drawArrays(gl.LINES,roadCount+i0,i1-i0)}gl.uniform1f(LN.U.bl,0);
   if(fbLVao){gl.bindVertexArray(fbLVao);gl.uniform1f(LN.U.ef,1);for(const[i0,n,c]of fbLR){if(!n)continue;gl.uniform3f(LN.U.col,...c);gl.drawArrays(gl.LINES,i0,n)}gl.uniform1f(LN.U.ef,1);gl.bindVertexArray(lVao)}
+  };
   if(stVao){gl.bindVertexArray(stVao);gl.uniform3f(LN.U.col,.95+.05*Nn,.99-.24*Nn,.98-.54*Nn);for(const[r,i0,n]of stR){if(!n)continue;gl.uniform1f(LN.U.fd,r===3?22000:r===2?60000:0);
       gl.uniform1f(LN.U.am,(r<2?1+.9*Nn:1+.6*Nn));gl.drawElements(gl.LINE_STRIP,n,gl.UNSIGNED_INT,i0*4)}gl.uniform1f(LN.U.fd,0)}
   else if(rlVao){gl.bindVertexArray(rlVao);gl.uniform3f(LN.U.col,.95+.05*Nn,.99-.24*Nn,.98-.54*Nn);gl.uniform1f(LN.U.am,1+.9*Nn);gl.drawArrays(gl.LINES,0,rlN)}
@@ -1646,6 +1656,7 @@ function frame(now){
     gl.depthMask(false);gl.useProgram(LN.p);setC(LN.U)}
   if(plN){gl.depthMask(true);gl.useProgram(PL.p);setC(PL.U);gl.bindVertexArray(plVao);gl.bindBuffer(gl.ARRAY_BUFFER,plBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,plI,0,plN*8);
     gl.drawArraysInstanced(gl.TRIANGLES,0,PLN,plN);gl.depthMask(false);gl.useProgram(LN.p);setC(LN.U)}
+  drawBridges();
   gl.bindVertexArray(wVao);gl.bindBuffer(gl.ARRAY_BUFFER,wBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,wArr,0,Math.max(8,wq));
   gl.uniform3f(LN.U.col,.95,.99,.98);gl.uniform1f(LN.U.am,1);gl.drawArrays(gl.LINES,0,wq/4);
   if(chVao){gl.bindVertexArray(chVao);gl.uniform1f(LN.U.ef,-1);
@@ -1728,6 +1739,7 @@ function frame(now){
 requestAnimationFrame(frame);
 loadEl.textContent='raising 165,000 buildings…';
 await buildCity();outlineEC();
+if(PREVIEW)regionReady.then(()=>preview(FORCE||''));
 buildRegion().catch(e=>console.error(e)).finally(()=>regionDone());
 // the weather waits for the last of the land, buildings and streets, so nothing pops up through a cloud that is fading in
 Promise.all([regionReady.then(buildRegionBld).catch(e=>console.error(e)),regionReady.then(buildStreets).then(buildTransit).catch(e=>console.error(e))]).then(()=>{wxGo=performance.now()/1000+.3});

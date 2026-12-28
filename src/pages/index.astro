@@ -24,15 +24,15 @@ const jsonLd = {
     {
       '@type': 'WebSite',
       name: 'diemer.codes',
-      url: 'https://diemer.codes',
+      url: 'https://zach.diemer.codes',
       description: 'Software engineer based in San Francisco.',
-      author: { '@id': 'https://diemer.codes/#zach' },
+      author: { '@id': 'https://zach.diemer.codes/#zach' },
     },
     {
       '@type': 'Person',
-      '@id': 'https://diemer.codes/#zach',
+      '@id': 'https://zach.diemer.codes/#zach',
       name: 'Zach Diemer',
-      url: 'https://diemer.codes',
+      url: 'https://zach.diemer.codes',
       email: 'zach@diemer.codes',
       jobTitle: 'Software Engineer',
       sameAs: ['https://github.com/zdiemer', 'https://www.linkedin.com/in/zach-diemer'],
@@ -211,6 +211,10 @@ section{min-height:100svh;display:flex;align-items:center;padding-block:100px}
 .hud b{color:var(--ink);font-weight:500}
 .hud button{font:inherit;color:var(--ink);background:rgba(var(--sc),.7);border:1px solid var(--line);border-radius:99px;padding:7px 12px;cursor:pointer}
 .hud button:hover{border-color:var(--acc)}
+#shows{position:fixed;z-index:6;top:78px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:8px;border-radius:14px;background:rgba(var(--sc),.8)}
+#shows button{font:600 13px/1.2 Sora,sans-serif;color:var(--ink);background:none;border:1px solid var(--line);border-radius:99px;padding:8px 13px;cursor:pointer}
+#shows button:hover{border-color:var(--ink)}#shows button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--deep)}
+@media(max-width:760px){#shows{top:auto;bottom:calc(72px + env(safe-area-inset-bottom,0px));gap:5px}#shows button{padding:7px 10px;font-size:12px}}
 .hud a{color:var(--acc);text-underline-offset:3px;white-space:nowrap}
 #ring{position:fixed;z-index:4;left:0;top:0;width:36px;height:36px;margin:-18px 0 0 -18px;border:2px solid var(--acc);border-radius:50%;pointer-events:none;opacity:0;transition:opacity .2s}
 #ring span{position:absolute;left:46px;top:6px;white-space:nowrap;font:500 12px/1.45 "JetBrains Mono",monospace;color:var(--ink);background:rgba(var(--sc),.85);padding:5px 8px}

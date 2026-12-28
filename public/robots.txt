@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://diemer.codes/sitemap-index.xml
+Sitemap: https://zach.diemer.codes/sitemap-index.xml

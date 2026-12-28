@@ -18,3 +18,11 @@
 imageCredentials:
   username: zdiemer
   pat: "ghp_000000000000000000000000000000000000"
+
+# Read-only deploy key on zdiemer/diemer-codes-posts (that repo's Settings, Deploy keys; "Allow write access" off).
+#   ssh-keygen -t ed25519 -N "" -C diemer-codes-posts-sync
+posts:
+  deployKey: |
+    -----BEGIN OPENSSH PRIVATE KEY-----
+    ...
+    -----END OPENSSH PRIVATE KEY-----

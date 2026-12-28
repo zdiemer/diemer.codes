@@ -25,6 +25,8 @@ if command -v docker >/dev/null; then
   docker build -t "${IMAGE}" "${HERE}"
   echo "==> Pushing ${IMAGE}"
   docker push "${IMAGE}"
+  docker build --target posts -t "${IMAGE}-posts" "${HERE}"
+  docker push "${IMAGE}-posts"
 elif command -v buildctl >/dev/null; then
   # Workspace-pod path: remote build on the in-cluster buildkitd, which pushes
   # straight to the registry. Auth is forwarded per-session from ~/.docker/config.json.
@@ -38,6 +40,12 @@ elif command -v buildctl >/dev/null; then
     --local context="${HERE}" \
     --local dockerfile="${HERE}" \
     --output "type=image,\"name=${IMAGE}\",push=true"
+  buildctl build \
+    --frontend dockerfile.v0 \
+    --opt target=posts \
+    --local context="${HERE}" \
+    --local dockerfile="${HERE}" \
+    --output "type=image,\"name=${IMAGE}-posts\",push=true"
 else
   echo "docker or buildctl required"; exit 1
 fi

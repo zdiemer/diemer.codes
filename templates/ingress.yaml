@@ -10,11 +10,11 @@ metadata:
     traefik.ingress.kubernetes.io/router.tls: "true"
     {{- if .Values.auth.forwardAuth.enabled }}
     # Gate the whole host behind Authelia (templates/middleware-forwardauth.yaml).
-    # This is also the chart's answer to infra/ingress-policy rule 4: the site
-    # is deliberately NOT public yet. At launch, this flips off together with
-    # populating cloudflareHosts, and the annotation below replaces it:
-    #   ingress.zachd/public-unauthenticated: "true"
     traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-{{ include "diemer-codes.fullname" . }}-forwardauth@kubernetescrd
+    {{- else }}
+    # UNAUTHENTICATED, DELIBERATELY (infra/ingress-policy rule 4): a public personal site. Static files and cached
+    # public feeds, no accounts, nothing to log in to.
+    ingress.zachd/public-unauthenticated: "true"
     {{- end }}
 spec:
   ingressClassName: {{ .Values.ingress.className }}
@@ -31,7 +31,7 @@ spec:
                   number: {{ .Values.service.port }}
     {{- /*
       Public hostnames over the shared Cloudflare tunnel (infra/cloudflared).
-      Empty until launch — this list is the publish switch. TLS for these
+      TLS for these
       terminates at Cloudflare's edge, so they stay out of the cert list below.
     */}}
     {{- range .Values.ingress.cloudflareHosts }}

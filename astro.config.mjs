@@ -4,7 +4,7 @@ import sitemap from '@astrojs/sitemap';
 const live = process.env.LIVE_ORIGIN;
 
 export default defineConfig({
-  site: 'https://diemer.codes',
+  site: 'https://zach.diemer.codes',
   trailingSlash: 'never',
   integrations: [sitemap()],
   // `npm run dev` has no nginx in front of it. The aircraft feed is proxied straight to its source; the rest (511 needs a

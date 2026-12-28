@@ -6,7 +6,7 @@ metadata:
     {{- include "diemer-codes.labels" . | nindent 4 }}
 spec:
   replicas: {{ .Values.replicaCount }}
-  # No PVC and no per-pod state — the site is inside the image — so this rolls
+  # No PVC: the site is inside the image, and newer posts are rebuilt by each pod — so this rolls
   # rather than recreates, and never drops below full capacity.
   strategy:
     type: RollingUpdate
@@ -20,6 +20,7 @@ spec:
       annotations:
         # rolls the pods when the 511 key changes: nginx reads the include only at start
         checksum/transit: {{ .Values.transit.key511 | sha256sum | trunc 12 | quote }}
+        checksum/posts: {{ print .Values.posts.deployKey .Values.posts.githubToken | sha256sum | trunc 12 | quote }}
       labels:
         {{- include "diemer-codes.selectorLabels" . | nindent 8 }}
         {{- if .Values.ingress.enabled }}
@@ -37,6 +38,8 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       securityContext:
+        # the init container (101), the posts builder (1000) and nginx share /site through this group
+        fsGroup: 101
         seccompProfile:
           type: RuntimeDefault
       # Explicit rather than the inherited 30s default, because the preStop
@@ -53,7 +56,48 @@ spec:
           labelSelector:
             matchLabels:
               {{- include "diemer-codes.selectorLabels" . | nindent 14 }}
+      # /site/current is what nginx serves: at first the copy baked into the image
+      initContainers:
+        - name: site
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["sh", "-c", "rm -rf /site/* && cp -r /usr/share/nginx/html /site/baked && ln -s baked /site/current"]
+          securityContext:
+            runAsUser: 101
+            runAsGroup: 101
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: site
+              mountPath: /site
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
       containers:
+        {{- if .Values.posts.deployKey }}
+        - name: posts
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}-posts"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            # writable: the build works in its own source tree, which is gone with the container
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: site
+              mountPath: /site
+            - name: posts-key
+              mountPath: /run/deploy-key
+              readOnly: true
+          resources:
+            {{- toYaml .Values.posts.resources | nindent 12 }}
+        {{- end }}
         - name: nginx
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
@@ -99,6 +143,9 @@ spec:
               mountPath: /tmp
             - name: nginx-cache
               mountPath: /var/cache/nginx
+            - name: site
+              mountPath: /site
+              readOnly: true
             - name: transit-key
               mountPath: /etc/nginx/secrets
               readOnly: true
@@ -109,6 +156,15 @@ spec:
           emptyDir:
             medium: Memory
             sizeLimit: 16Mi
+        - name: site
+          emptyDir:
+            sizeLimit: 400Mi
+        {{- if .Values.posts.deployKey }}
+        - name: posts-key
+          secret:
+            secretName: {{ include "diemer-codes.fullname" . }}-posts
+            defaultMode: 0440
+        {{- end }}
         - name: transit-key
           secret:
             secretName: {{ include "diemer-codes.fullname" . }}-transit

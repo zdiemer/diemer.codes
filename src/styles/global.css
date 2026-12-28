@@ -113,6 +113,8 @@ li.pj b a[href]:hover { color: var(--acc); }
 .pj .gh { grid-column: 3; grid-row: 1 / 3; display: block; padding: 10px; margin-right: -10px; color: var(--dim); }
 .pj .gh svg { display: block; width: 18px; height: 18px; }
 .pj .lock { opacity: 0.6; }
+.pj time { grid-column: 2; grid-row: 1; justify-self: end; align-self: center; font: 500 11px/1.3 var(--mono); }
+@media (max-width: 560px) { .pj time { grid-row: 3; justify-self: start; } .pj .gh { grid-row: 1 / 4; } }
 .pj a.gh:hover { color: var(--ink); }
 
 /* the picture window that follows the mouse (scripts/peek.js) */
