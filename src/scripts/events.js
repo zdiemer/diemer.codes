@@ -5,11 +5,15 @@ const PARTS = new Intl.DateTimeFormat('en-US', { timeZone: TZ, year: 'numeric', 
 export const sfNow = (ms) => { const o = {}; for (const p of PARTS.formatToParts(new Date(ms))) o[p.type] = +p.value; return o; };
 
 // ?show opens a row of buttons for seeing these out of season; ?show=giants (or any other id here) starts on that one
-export const SHOWN = [['', 'Today'], ['christmas', 'Christmas'], ['newyear', 'New Year’s'], ['july4', 'Fourth of July'], ['giants', 'Giants game'], ['quakes', 'Earthquakes'], ['smoke', 'Wildfire smoke']];
+export const SHOWN = [['', 'Today'], ['newyear', 'New Year’s'], ['lunar', 'Lunar New Year'], ['420', '4/20'], ['breakers', 'Bay to Breakers'], ['pride', 'Pride'], ['july4', 'Fourth of July'], ['fleet', 'Fleet Week'], ['halloween', 'Halloween'], ['christmas', 'Christmas'], ['giants', 'Giants game'], ['quakes', 'Earthquakes'], ['smoke', 'Wildfire smoke']];
 const asked = new URLSearchParams(location.search).get('show');
 export const PREVIEW = asked !== null;
 export let FORCE = SHOWN.some(([k]) => k && k === asked) ? asked : null;
 export const setShow = (k) => { FORCE = k || null; };
+
+// Lunar New Year's Day. A table, because browsers' own Chinese calendar is a day out when the new moon falls near midnight in
+// Beijing, as in 2027 and 2030.
+const LUNAR = { 2027: [2, 6], 2028: [1, 26], 2029: [2, 13], 2030: [2, 3], 2031: [1, 23], 2032: [2, 11], 2033: [1, 31], 2034: [2, 19], 2035: [2, 8], 2036: [1, 28] };
 
 export function holiday(ms) {
   const d = sfNow(ms), min = d.hour * 60 + d.minute;
@@ -22,7 +26,21 @@ export function holiday(ms) {
     else if (d.month === 1 && d.day === 1 && d.hour < 2) { show = 'newyear'; k = min < 20 ? 1 : 0.3; }
     else if (d.month === 7 && d.day === 4 && d.hour >= 12) { show = 'july4'; k = min >= 21 * 60 + 30 && min < 21 * 60 + 55 ? 1 : 0.3; }
   }
-  return { xmas, show, k };
+  const on = (id, when) => FORCE === id || (!FORCE && when);
+  // the fifteen days to the Lantern Festival
+  const L = LUNAR[d.year], since = L ? Math.round((Date.UTC(d.year, d.month - 1, d.day) - Date.UTC(d.year, L[0] - 1, L[1])) / 864e5) : -1;
+  const lunar = on('lunar', since >= 0 && since < 15);
+  const pride = on('pride', d.month === 6);
+  const halloween = on('halloween', d.month === 10 && d.day >= 25);
+  // the air show: noon to four, Friday to Sunday before October's second Monday
+  const mon2 = 14 - ((new Date(Date.UTC(d.year, 9, 1)).getUTCDay() + 5) % 7);
+  const fleet = on('fleet', d.month === 10 && d.day >= mon2 - 3 && d.day < mon2 && d.hour >= 12 && d.hour < 16);
+  // Bay to Breakers: the third Sunday in May, first wave at 8; minutes since the start, or -1
+  const sun3 = 15 + ((7 - new Date(Date.UTC(d.year, 4, 1)).getUTCDay()) % 7);
+  const race = FORCE === 'breakers' ? 75 : !FORCE && d.month === 5 && d.day === sun3 && min >= 480 && min < 750 ? min - 480 : -1;
+  // thickest at 4:20
+  const haze = FORCE === '420' ? 1 : !FORCE && d.month === 4 && d.day === 20 ? 0.45 + 0.55 * Math.exp(-(((min - 980) / 75) ** 2)) : 0;
+  return { xmas, show, k, lunar, pride, halloween, fleet, haze, race, mode: xmas ? 1 : pride ? 2 : lunar ? 3 : halloween ? 4 : 0 };
 }
 
 // ---------- fireworks: every shell is a pure function of time, so nothing is stored ----------
