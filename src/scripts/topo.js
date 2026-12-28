@@ -662,6 +662,7 @@ addEventListener('pointerup',e=>{if(free){PTR.delete(e.pointerId);if(PTR.size===
     if(o||v||b){follow(o?{p:[...FL].find(q=>q[1]===o)[0]}:v?{v:v.k}:{b:b.id});drag=null;cv.classList.remove('drag');return}}}
   if(drag&&!drag.moved&&pres>.3){clk=[hit[0],hit[1],0,cur?cur.d*.35:1000];clkT=performance.now()/1000}drag=null;cv.classList.remove('drag')});
 document.addEventListener('pointerleave',()=>ms.on=0);
+const footEl=document.querySelector('.foot'),onMap=()=>ms.on&&(free||!footEl||ms.sy<footEl.getBoundingClientRect().top);   // the footer is a page, not the map
 let lastScroll=scrollY;addEventListener('scroll',()=>{lastScroll=scrollY},{passive:true});
 {const atop=()=>document.body.classList.toggle('atop',scrollY<innerHeight*.35);atop();addEventListener('scroll',atop,{passive:true})}
 function shotAt(){ // fractional shot index from section centres
@@ -1499,7 +1500,7 @@ function frame(now){
   const lx=free||mob?0:.38,ly=free?0:mob?.3:0;
   const Pm=persp(FOV,asp,Math.max(2.5,camS.d*.02),camS.d*3+26000,lx,ly),PV=mm(Pm,Vm);
   // cursor: march the view ray over terrain + roofs
-  if(ms.on&&!drag){const tn=Math.tan(FOV/2),nx=(ms.x-lx)*tn*asp,ny=(ms.y-ly)*tn;
+  if(onMap()&&!drag){const tn=Math.tan(FOV/2),nx=(ms.x-lx)*tn*asp,ny=(ms.y-ly)*tn;
     const dir=[-zA[0]+xA[0]*nx+yA[0]*ny,-zA[1]+xA[1]*nx+yA[1]*ny,-zA[2]+xA[2]*nx+yA[2]*ny];l=Math.hypot(...dir);for(let i=0;i<3;i++)dir[i]/=l;
     let s=10,prev=0,found=false,tmax=camS.d*3+20000;
     for(let it=0;it<1800&&s<tmax;it++){const px=eye[0]+dir[0]*s,py=eye[1]+dir[1]*s,pz=eye[2]+dir[2]*s;
