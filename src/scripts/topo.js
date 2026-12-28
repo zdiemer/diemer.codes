@@ -41,7 +41,7 @@ const land=(x,z)=>Math.max(0,elevA(x,z));
 function sh(t,s){const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(x));return x}
 function prog(v,f,names){const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,v));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,f));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))console.error(gl.getProgramInfoLog(p));const U={};names.forEach(n=>U[n]=gl.getUniformLocation(p,n));const nz=gl.getUniformLocation(p,'nz');if(nz){gl.useProgram(p);gl.uniform1i(nz,3)}return{p,U}}
 makeNoise(gl,3);   // unit 3, for good
-const COMMON=`uniform sampler2D nz;uniform mat4 PV;uniform vec3 cam;uniform vec3 bg;uniform vec2 fogR;uniform vec4 bnd;uniform vec4 hit;uniform vec4 clk;uniform vec4 foc;uniform float tim;uniform vec3 sunD;uniform vec4 lt,wx;uniform vec2 dr;
+const COMMON=`uniform sampler2D nz;uniform mat4 PV;uniform vec3 cam;uniform vec3 bg;uniform vec2 fogR;uniform vec4 bnd;uniform vec4 hit;uniform vec4 clk;uniform vec4 foc;uniform float tim;uniform vec3 sunD;uniform vec4 lt,wx;uniform vec3 dr;
 vec3 sunL(){return normalize(vec3(sunD.x,max(sunD.y,.12),sunD.z));}
 float dayF(){return lt.x;}
 float nightF(){return lt.y;}
@@ -49,8 +49,8 @@ vec3 sunC(){return mix(vec3(1.),vec3(1.,.68,.45),lt.z)*lt.w;}
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vnoise(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1.,0.)),u.x),mix(h21(i+vec2(0.,1.)),h21(i+1.),u.x),u.y);}
 float sn(vec2 q){return clamp((texture(nz,q*.25).r-.5)*1.7+.5,0.,1.);}   // smooth noise at vnoise's scale and range, without its square cells
-float csh(vec2 p){if(wx.x<.03)return 1.;vec2 q=p+dr*1.5;   // cloud shadows, drifting with the wind, as many as the sky is covered
-  float n=(texture(nz,q*.00007).r-.5)*1.1+(texture(nz,q*.00031+.37).g-.5)*.5+.5;return 1.-.8*smoothstep(1.02-wx.x,1.14-wx.x,n);}
+float csh(vec2 p){if(wx.x<.03||dr.z<=0.)return 1.;vec2 q=p+dr.xy*1.5;   // cloud shadows, drifting with the wind, as many as the sky is covered
+  float n=(texture(nz,q*.00007).r-.5)*1.1+(texture(nz,q*.00031+.37).g-.5)*.5+.5;return 1.-.8*dr.z*smoothstep(1.02-wx.x,1.14-wx.x,n);}   // dr.z fades them in; easing the cover instead would sweep their outlines over the ground
 // the data is a rectangle, but the map should not end like one: it dissolves over its outer fifth, rounded and ragged like mist
 float edgeA(vec2 p){vec2 h=(bnd.zw-bnd.xy)*.5,q=abs(p-bnd.xy-h)/h;q*=q;float r=sqrt(sqrt(dot(q,q)));if(r<.6)return 1.;
   r+=(texture(nz,p*.0000117).r-.5)*.34+(texture(nz,p*.00006).g-.5)*.1;return 1.-smoothstep(.74,.985,r);}
@@ -105,7 +105,7 @@ void main(){
    // wind waves: three patches of the simulated sea (ocean.js), turned to the wind (oc = its cos, sin, rms slope) and each a
    // little off it, carried by the current. lost = slope variance too fine for a pixel here, which roughens the surface instead
    vec2 dx=dFdx(p),dy=dFdy(p);float pf=max(length(dx),length(dy)),lost=.0006,big=0.;
-   float gust=.62+.8*texture(nz,(p-wd*tim*.7)*.00041).r*(.6+.8*texture(nz,(p-wd*tim)*.0023).g),S=oc.z*gust*mix(.45,1.,smoothstep(0.,-3.,d));   // cat's paws; calmer in the shallows
+   float gust=.62+.8*texture(nz,(p-dr.xy*.7)*.00041).r*(.6+.8*texture(nz,(p-dr.xy)*.0023).g),S=oc.z*gust*mix(.45,1.,smoothstep(0.,-3.,d));   // cat's paws; calmer in the shallows
    for(int i=0;i<3;i++){float an=float(i)*.62-.5,ca=cos(an),sa=sin(an);mat2 M=mat2(oc.x,-oc.y,oc.y,oc.x)*mat2(ca,-sa,sa,ca);   // world -> patch
      float L=PATCH[i],w=S*(i==0?.55:i==1?.65:.5);vec2 q=p-fl*f1*P,r=p-fl*f2*P,s1=textureGrad(ow,vec3(M*q/L,i),M*dx/L,M*dy/L).rg,s2=textureGrad(ow,vec3(M*r/L+.5,i),M*dx/L,M*dy/L).rg;
      vec2 v=cs>.02?mix(s2,s1,w1)/sqrt(w1*w1+(1.-w1)*(1.-w1)):s1;
@@ -249,7 +249,7 @@ precision highp float;in vec3 wp;in vec2 uv;out vec4 o;uniform sampler2D ft;unif
 float field(vec2 u){vec2 S=vec2(textureSize(ft,0)),x=u*S-.5,f=fract(x);x-=f;vec2 f2=f*f,f3=f2*f,w0=(1.-f)*(1.-f)*(1.-f)/6.,w1=(4.-6.*f2+3.*f3)/6.,w3=f3/6.,w2=1.-w0-w1-w3,
   a=w0+w1,b=w2+w3,p0=(x-.5+w1/a)/S,p1=(x+1.5+w3/b)/S;
   return (texture(ft,p0).r*a.x+texture(ft,vec2(p1.x,p0.y)).r*b.x)*a.y+(texture(ft,vec2(p0.x,p1.y)).r*a.x+texture(ft,p1).r*b.x)*b.y;}
-void main(){float f=field(uv);if(f<.02)discard;vec2 p=wp.xz-dr;
+void main(){float f=field(uv);if(f<.02)discard;vec2 p=wp.xz-dr.xy;
   p+=(texture(nz,p*.00013+tim*.0002).rg-.5)*1500.+(texture(nz,p*.0009-tim*.0006).ba-.5)*190.;   // stirred, so banks curl and fray
   float n=((texture(nz,p*.0000931+lay*.13).r-.5)*.62+(texture(nz,p*.00047+lay*.29).g-.5)*.4+(texture(nz,p*.0031+lay*.41).b-.5)*.2+(texture(nz,p*.017).a-.5)*.08)*1.15+.5,th=1.08-f*.95;
   float a=smoothstep(th-.14,th+.13,n)*la*edgeA(wp.xz);if(a<.004)discard;
@@ -476,13 +476,17 @@ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParamet
 const fogAt=(x,z)=>{if(!ffOk)return 0;const u=Math.min(FTN-1.001,Math.max(0,(x-RB[0])/(RB[2]-RB[0])*FTN-.5)),v=Math.min(FTN-1.001,Math.max(0,(z-RB[1])/(RB[3]-RB[1])*FTN-.5)),
   i=u|0,j=v|0,a=u-i,b=v-j,k=j*FTN+i;return FF[k]*(1-a)*(1-b)+FF[k+1]*a*(1-b)+FF[k+FTN]*(1-a)*b+FF[k+FTN+1]*a*b};
 // what is drawn follows what was observed: it fades in once the land under it has loaded, and glides from one report to the next
-const SW={k:0,cover:0,rain:0,hz:0,wu:.5,wv:0,ws:4,base:280,top:560,dx:0,dz:0},FNEW=new Float32Array(FTN*FTN);let ftGo=0,ftAt=0,wxT0=0;
+const SW={k:0,cover:0,rain:0,hz:0,wu:.5,wv:0,ws:4,base:280,top:560,dx:0,dz:0,pc:0,a:0,sea:1},FNEW=new Float32Array(FTN*FTN);let ftGo=0,ftAt=0,wxT0=0,wxGo=0;
 const ftUp=()=>{gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,ftex);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,FTN,FTN,0,gl.RED,gl.UNSIGNED_BYTE,Uint8Array.from(FF,v=>Math.round(Math.min(1,v)*255)))};
-function stepWx(t,dt,ready){const W=live&&WX.ok;if(W&&!wxT0)wxT0=t;const on=W&&(ready||t-wxT0>8),e=reduce?1:1-Math.exp(-dt/1.4);
-  if(SW.k<.004){SW.base=WX.base;SW.top=WX.top}
+function stepWx(t,dt,ready){const W=live&&WX.ok;if(W&&!wxT0)wxT0=t;const on=W&&(ready||t-wxT0>20),e=reduce?1:1-Math.exp(-dt/1.4);
+  if(SW.k<.004){SW.base=WX.base;SW.top=WX.top;SW.pc=WX.cover}else if(on)SW.pc+=(WX.cover-SW.pc)*(1-Math.exp(-dt/20));
   SW.k=reduce?+on:Math.max(0,Math.min(1,SW.k+(on?dt/3:-dt/1.2)));
   const g=on?WX:{cover:0,rain:0,hz:0,wu:.5,wv:0,ws:4};for(const q of['cover','rain','hz','wu','wv','ws'])SW[q]+=(g[q]-SW[q])*e;
   if(on){SW.base+=(WX.base-SW.base)*e;SW.top+=(WX.top-SW.top)*e}
+  // the wind-wave patches are turned to the wind about the map's origin, so turning them slowly would sling the whole sea around:
+  // flatten it, turn, and let it rise again
+  if(W){const a=Math.atan2(WX.wv,WX.wu),df=Math.abs(((a-SW.a)*180/Math.PI+540)%360-180);
+    if(reduce||SW.turn){SW.sea=reduce?0:SW.sea-dt/.8;if(SW.sea<=0){SW.sea=reduce?1:0;SW.a=a;SW.turn=0}}else{if(df>15&&Math.hypot(WX.wu,WX.wv)>.5)SW.turn=1;SW.sea=Math.min(1,SW.sea+dt/1.5)}}
   SW.dx+=SW.wu*dt;SW.dz+=SW.wv*dt;
   if(ftGo&&t-ftAt>.1){const u=reduce?1:1-Math.exp(-(t-ftAt)/1.4);ftAt=t;let m=0;for(let i=0;i<FF.length;i++){const d=FNEW[i]-FF[i];m=Math.max(m,Math.abs(d));FF[i]+=d*u}if(m<.004||u===1){FF.set(FNEW);ftGo=0}ftUp()}}
 const COVER={FEW:.2,SCT:.45,BKN:.75,OVC:1,VV:1};
@@ -1470,7 +1474,7 @@ function frame(now){
   // the sun: real (live) or scripted by section (tour); eased so a switch between them glides
   let el,az;if(live){const sp=sunPos(Date.now());el=sp.el*180/Math.PI;az=sp.az}else{const i=Math.min(TOD.length-2,Math.floor(sf)),u=sf-i;el=TEL[i]+(TEL[i+1]-TEL[i])*u;az=250*Math.PI/180}
   if(elS==null||reduce){elS=el;azS=az}else{elS+=(el-elS)*.05;azS+=(((az-azS)*180/Math.PI+540)%360-180)*Math.PI/180*.05}
-  stepWx(t,dt,!!rVao);const cov=SW.cover,rain=SW.rain<.01?0:SW.rain;
+  stepWx(t,dt,wxGo&&t>wxGo&&t-grow0>2.5);const cov=SW.cover,rain=SW.rain<.01?0:SW.rain;
   sky={day:sm(-4,8,elS),night:1-sm(-10,3,elS),warm:(1-sm(3,22,elS))*sm(-7,0,elS),k:1-.62*cov-.15*rain};
   const sunD=[Math.cos(elS*Math.PI/180)*Math.sin(azS),Math.sin(elS*Math.PI/180),-Math.cos(elS*Math.PI/180)*Math.cos(azS)];
   let bg=bgEl(elS);{const g=(bg[0]+bg[1]+bg[2])/3,o=Math.min(.75,cov*.45+rain*.3+SW.hz*.3);bg=bg.map((v,k)=>(v+(g*[.96,1,1.04][k]-v)*o)*(1-.22*rain))}
@@ -1520,11 +1524,11 @@ function frame(now){
   const setC=(U)=>{gl.uniformMatrix4fv(U.PV,false,PV);gl.uniform3f(U.cam,...eye);gl.uniform3f(U.bg,...bg);gl.uniform2f(U.fogR,...fogR);gl.uniform4f(U.bnd,...bnd);
     gl.uniform4f(U.hit,hit[0],hit[1],camS.d*.035,pres);gl.uniform4f(U.clk,clk[0],clk[1],reduce||ct>4?-1:ct,clk[3]);
     gl.uniform4f(U.foc,fo?fo.xz[0]:0,fo?fo.xz[1]:0,fo?fo.r:1,fo?fo.w:0);gl.uniform1f(U.EX,EX);gl.uniform1f(U.tim,reduce?0:t);
-    gl.uniform3f(U.sunD,...sunD);gl.uniform4f(U.lt,sky.day,sky.night,sky.warm,sky.k);gl.uniform4f(U.wx,cov,SW.wu,SW.wv,rain);gl.uniform2f(U.dr,reduce?0:SW.dx,reduce?0:SW.dz)};
+    gl.uniform3f(U.sunD,...sunD);gl.uniform4f(U.lt,sky.day,sky.night,sky.warm,sky.k);gl.uniform4f(U.wx,SW.pc,SW.wu,SW.wv,rain);gl.uniform3f(U.dr,reduce?0:SW.dx,reduce?0:SW.dz,SW.k)};
   stepWater(now);
   gl.useProgram(T.p);setC(T.U);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,wtex);gl.activeTexture(gl.TEXTURE0);gl.uniform1i(T.U.wt,1);gl.uniform4f(T.U.rb,...RB);
   {const sb=WA.sw.dir*Math.PI/180;gl.uniform4f(T.U.tw,GATE[0],GATE[1],reduce?0:curAt(Date.now()),WA.ax);gl.uniform4f(T.U.sw,-Math.sin(sb),Math.cos(sb),WA.sw.h,Math.max(4,WA.sw.t))}
-  {const wx=SW.wu,wz=SW.wv,l=Math.hypot(wx,wz)||1,w=Math.min(SW.ws,14);gl.uniform4f(T.U.oc,wx/l,wz/l,Math.sqrt(.01+.0058*w),0);gl.uniform1i(T.U.ow,2);   // rms slope: Cox & Munk
+  {const w=Math.min(SW.ws,14);gl.uniform4f(T.U.oc,Math.cos(SW.a),Math.sin(SW.a),Math.sqrt(.01+.0058*w)*SW.sea,0);gl.uniform1i(T.U.ow,2);   // rms slope: Cox & Munk
     // the small fast waves every other frame, the longer ones less often; from high up, where none can be made out, rarely
     if(!reduce){const f=ocK++;if(camS.d<9000)OCN.update([2,1,2,0][f&3],t);else if(f%10===0)OCN.update(f/10%3,t)}}
   gl.uniform2i(T.U.N,NX,NZ);gl.uniform2f(T.U.O,X0,Z0);gl.uniform1f(T.U.C,CELL);
@@ -1657,7 +1661,7 @@ requestAnimationFrame(frame);
 loadEl.textContent='raising 165,000 buildings…';
 await buildCity();
 buildRegion().catch(e=>console.error(e)).finally(()=>regionDone());
-regionReady.then(buildRegionBld).catch(e=>console.error(e));
-regionReady.then(buildStreets).then(buildTransit).catch(e=>console.error(e));
+// the weather waits for the last of the land, buildings and streets, so nothing pops up through a cloud that is fading in
+Promise.all([regionReady.then(buildRegionBld).catch(e=>console.error(e)),regionReady.then(buildStreets).then(buildTransit).catch(e=>console.error(e))]).then(()=>{wxGo=performance.now()/1000+.3});
 loadEl.style.opacity=0;setTimeout(()=>loadEl.remove(),700);
 }
