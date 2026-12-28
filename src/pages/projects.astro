@@ -9,8 +9,8 @@ const of = (group: string, status?: string) =>
 const groups = [
   ['Running', of('featured', 'running')],
   ['Shipped', of('featured', 'shipped')],
-  ['Building', of('featured', 'building')],
-  ['Still cooking', of('cooking')],
+  ['Building', projects.filter((p) => p.data.status === 'building')],
+  ['Still cooking', of('cooking').filter((p) => !p.data.status)],
   ['Sites I host', of('sites')],
   ['More repos', of('more')],
   ['College projects', of('college')],

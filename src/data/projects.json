@@ -231,8 +231,9 @@
   {
     "id": "shadPS4",
     "group": "cooking",
-    "description": "PlayStation VR support for the shadPS4 emulator, in my fork",
-    "repo": "https://github.com/zdiemer/shadPS4/tree/feature/psvr-openxr-foundation"
+    "description": "PS4 emulator; PlayStation VR support fork",
+    "repo": "https://github.com/zdiemer/shadPS4/tree/feature/psvr-openxr-foundation",
+    "status": "building"
   },
   {
     "id": "zodemu",
