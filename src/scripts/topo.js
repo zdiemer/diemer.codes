@@ -685,7 +685,7 @@ function enterExplore(){if(free||!camS)return;free={tx:camS.tx,tz:camS.tz,ty:cam
   const el=document.documentElement;if(el.requestFullscreen&&!document.fullscreenElement)el.requestFullscreen({navigationUI:'hide'}).catch(()=>{})}
 function exitExplore(){if(!free)return;unfollow();free=null;PTR.clear();document.body.classList.remove('explore');dispatchEvent(new Event('scroll'));xBtn.setAttribute('aria-pressed','false');xLbl.textContent='Explore the map';
   if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}
-if(import.meta.env.DEV)window.__topo={WX,land,rb:()=>[rbN,rbT.length,!!stVao],goto:o=>{if(!free)enterExplore();Object.assign(free,o);Object.assign(camS,o)},live:v=>live=v,tod:v=>{TEL.fill(v)},get TV(){return TV},get FL(){return FL},get SHIPS(){return SHIPS},follow:f=>follow(f),get cam(){return{...camS}},get QK(){return QK},get ECB(){return ECB},folPos:()=>folPos()};   // dev only: put the camera somewhere for a screenshot
+if(import.meta.env.DEV)window.__topo={bikes:v=>{bkHide=!v},get BIKES(){return BIKES},WX,land,rb:()=>[rbN,rbT.length,!!stVao],goto:o=>{if(!free)enterExplore();Object.assign(free,o);Object.assign(camS,o)},live:v=>live=v,tod:v=>{TEL.fill(v)},get TV(){return TV},get FL(){return FL},get SHIPS(){return SHIPS},follow:f=>follow(f),get cam(){return{...camS}},get QK(){return QK},get ECB(){return ECB},folPos:()=>folPos()};   // dev only: put the camera somewhere for a screenshot
 if(xBtn){xBtn.hidden=false;xBtn.onclick=()=>free?exitExplore():enterExplore()}
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&free)exitExplore()});
 addEventListener('keydown',e=>{if(!free)return;const k=e.key,st=e.shiftKey?240:90;
@@ -796,6 +796,21 @@ function stepScenes(t0,put,Nn,eye,room){pfN=jtN=btN=0;const t=reduce?20:t0,dTo=(
       pfA.set([x,g+(6+u*115+r1*20)/EX,z,38+u*105,.2*HOL.haze*Math.sin(Math.PI*Math.min(1,u*1.05))*(1-u*.4),r1,g-60/EX],pfN*7);pfN++}}}
 function drawBats(Nn,setC){if(!btN)return;gl.useProgram(LN.p);setC(LN.U);gl.bindVertexArray(btVao);gl.bindBuffer(gl.ARRAY_BUFFER,btBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,btA,0,btN*4);
   gl.uniform1f(LN.U.lift,0);gl.uniform1f(LN.U.ef,0);gl.uniform1f(LN.U.fd,0);gl.uniform1f(LN.U.bl,0);gl.uniform3f(LN.U.col,.03+.75*Nn,.02+.5*Nn,.06+.94*Nn);gl.uniform1f(LN.U.am,1);gl.drawArrays(gl.LINES,0,btN)}
+// bike share docks: a slim post at each, with a hairline inside so it holds up at a distance; taller the more bikes are there. Kept quiet on purpose: only while exploring, only
+// close in, and nothing is asked for until then. One static buffer of under 10,000 points, refilled when the counts change.
+const BKD=coarse?3200:4600;let bkHide=false,BIKES=[],bkN=0,bkQ=0,bkEX=0,bkAt=0,bkBusy=false;const bkVao=gl.createVertexArray(),bkBuf=gl.createBuffer();
+gl.bindVertexArray(bkVao);gl.bindBuffer(gl.ARRAY_BUFFER,bkBuf);{const l=gl.getAttribLocation(LN.p,'a');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.FLOAT,false,0,0)}
+const bikesOn=()=>!!free&&camS.d<BKD;
+async function pollBikes(){if(bkBusy||document.hidden||!bikesOn()||Date.now()-bkAt<(coarse?300000:120000))return;bkBusy=true;bkAt=Date.now();
+  try{const r=await fetch('/bikes.json');if(r.ok){const d=await r.json();if(Date.now()/1000-d.at<3600){BIKES=d.docks.map(([la,lo,n,e,name])=>{const[x,z]=toXZ(la,lo);return{x,z,n,e,name,g:Math.max(0,land(x,z))}});bkEX=0}else{BIKES=[];bkN=0}}}catch(e){}bkBusy=false}
+function drawBikes(Nn,setC){if(bkHide||!BIKES.length||!bikesOn())return;
+  if(Math.abs(EX-bkEX)>.002){bkEX=EX;const V=[],W=[];for(const b of BIKES)if(b.n){const y=b.g,h=y+(7+Math.min(b.n,30)*1.5)/EX;W.push(b.x,y,b.z,.8,b.x,h,b.z,.8);
+      for(const[u,w]of[[1.5,0],[0,1.5]]){const q=(m,k)=>V.push(b.x+u*m,k,b.z+w*m,.8);q(-1,y);q(1,y);q(1,h);q(-1,y);q(1,h);q(-1,h)}}
+    bkQ=V.length/4;for(const v of W)V.push(v);bkN=V.length/4;gl.bindBuffer(gl.ARRAY_BUFFER,bkBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(V),gl.DYNAMIC_DRAW)}
+  gl.useProgram(LN.p);setC(LN.U);gl.bindVertexArray(bkVao);gl.uniform1f(LN.U.lift,0);gl.uniform1f(LN.U.ef,0);gl.uniform1f(LN.U.bl,0);gl.uniform1f(LN.U.fd,BKD);
+  gl.uniform3f(LN.U.col,.86,1,.36);gl.uniform1f(LN.U.am,1-.3*Nn);gl.drawArrays(gl.TRIANGLES,0,bkQ);gl.drawArrays(gl.LINES,bkQ,bkN-bkQ);gl.uniform1f(LN.U.fd,0)}
+const bikeAt=(x,z)=>{if(!bikesOn())return'';let b=null,bd=Math.max(14,camS.d*.02);const T=Math.tan(Math.max(12,camS.pt)/57.2958),h=camS.hd/57.2958;   // pointing at a post meets the ground behind it
+  for(const q of BIKES){if(!q.n)continue;const k=(3.5+Math.min(q.n,30)*.75)/T,d=Math.hypot(q.x+Math.sin(h)*k-x,q.z-Math.cos(h)*k-z);if(d<bd){b=q;bd=d}}return b?`<br><b>${b.n}</b> bike${b.n===1?'':'s'} to share${b.e?` · ${b.e} electric`:''}<br><small>${esc(b.name)}</small>`:''};
 function drawEvents(t,Nn,setC){const ec=HOL.xmas&&ecN&&Nn>.05;if(!ec&&!qkN)return;
   gl.useProgram(LN.p);setC(LN.U);gl.uniform1f(LN.U.lift,0);gl.uniform1f(LN.U.ef,1);gl.uniform1f(LN.U.fd,0);gl.uniform1f(LN.U.bl,0);
   if(ec){if(Math.abs(EX-ecEX)>.002)outlineEC();gl.bindVertexArray(ecVao);gl.uniform3f(LN.U.col,1,.86,.58);gl.uniform1f(LN.U.am,Nn);gl.drawArrays(gl.LINES,0,ecN)}
@@ -826,7 +841,7 @@ async function pollGame(){let wait=18e5;if(!document.hidden){const g=await fetch
 async function pollCity(){if(document.hidden)return;const[al,air]=await Promise.all([fetchAlerts(),fetchAir()]);
   const a=document.getElementById('alert');if(a&&al){a.hidden=!al.length;a.textContent=al[0]||'';a.title=al.length>1?'Also: '+al.slice(1).join(', '):'Forecast and details at weather.gov'}
   if(air){WX.sk=sm(90,260,air.aqi);const e=document.getElementById('aqi');if(e)e.textContent=air.label}}
-regionReady.then(()=>{pollQuakes();setInterval(pollQuakes,120000);pollGame();pollCity();setInterval(pollCity,300000)});
+regionReady.then(()=>{setInterval(pollBikes,2000);pollQuakes();setInterval(pollQuakes,120000);pollGame();pollCity();setInterval(pollCity,300000)});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){pollQuakes();pollCity()}});
 // ---------- buildings ----------
 // ---------- the rest of the Bay Area: terrain, main roads, buildings 8 m and up ----------
@@ -1680,7 +1695,7 @@ function frame(now){
       ring.style.opacity=1;ring.style.transform=`translate(${hp.sx}px,${hp.sy}px)`}
     else if(found&&!coarse){const[la,lo]=toLL(...hit),g=elevA(...hit),r=roofA(...hit)-Math.max(0,g);
       const wv=waterAt(...hit);
-      rl.innerHTML=`${la.toFixed(4)}° N · ${(-lo).toFixed(4)}° W<br>${g<Math.min(wv||0,0)?'depth '+Math.round(-g)+' m':'elev '+Math.round(g)+' m'}${r>2?' · roof +'+Math.round(r)+' m':''}${g<Math.min(wv||0,0)&&wv!=null?`<br>tide ${wv>=0?'+':''}${wv.toFixed(2)} m on mean sea level`:''}${quakeAt(...hit)}`;
+      rl.innerHTML=`${la.toFixed(4)}° N · ${(-lo).toFixed(4)}° W<br>${g<Math.min(wv||0,0)?'depth '+Math.round(-g)+' m':'elev '+Math.round(g)+' m'}${r>2?' · roof +'+Math.round(r)+' m':''}${g<Math.min(wv||0,0)&&wv!=null?`<br>tide ${wv>=0?'+':''}${wv.toFixed(2)} m on mean sea level`:''}${quakeAt(...hit)}${bikeAt(...hit)}`;
       ring.style.opacity=1;ring.style.transform=`translate(${ms.sx}px,${ms.sy}px)`}else ring.style.opacity=0;
   }else{pres+=(0-pres)*.08;ring.style.opacity=0}
   // draw
@@ -1761,7 +1776,7 @@ function frame(now){
     gl.uniform1f(LN.U.ef,RG?1:-1);gl.uniform3f(LN.U.col,.95,.99,.98);gl.drawArrays(gl.LINES,chCoast,chRw)}
   if(aeN){gl.bindVertexArray(aeVao);gl.uniform1f(LN.U.ef,1);gl.uniform1f(LN.U.fd,30000);gl.uniform3f(LN.U.col,.85,.93,.9);gl.uniform1f(LN.U.am,1);gl.drawArrays(gl.LINES,0,aeN);gl.uniform1f(LN.U.fd,0)}
   gl.uniform1f(LN.U.ef,0);
-  drawEvents(t,Nn,setC);drawBats(Nn,setC);
+  drawEvents(t,Nn,setC);drawBats(Nn,setC);drawBikes(Nn,setC);
   if(hlN&&fol){gl.useProgram(LN.p);setC(LN.U);gl.bindVertexArray(hlVao);gl.uniform1f(LN.U.lift,0);gl.uniform1f(LN.U.ef,0);gl.uniform1f(LN.U.fd,0);gl.uniform1f(LN.U.bl,0);gl.uniform3f(LN.U.col,...hlCol);gl.uniform1f(LN.U.am,.8);
     // lines are one pixel wide in WebGL: draw it a few times, each a pixel over
     for(const[ox,oy]of[[0,0],[1,0],[-1,0],[0,1],[0,-1]]){const M=PV.slice(),kx=ox*2/cv.width*1.2,ky=oy*2/cv.height*1.2;for(let c=0;c<4;c++){M[c*4]+=kx*M[c*4+3];M[c*4+1]+=ky*M[c*4+3]}gl.uniformMatrix4fv(LN.U.PV,false,M);gl.drawArrays(gl.LINES,0,hlN)}

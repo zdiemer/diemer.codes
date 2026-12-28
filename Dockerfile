@@ -66,7 +66,7 @@ RUN set -eux; \
 # <tag>-posts. It holds no credential; the chart mounts a read-only deploy key.
 FROM build AS posts
 RUN apk add --no-cache git openssh-client && rm -rf dist content/posts && chown -R node:node /src
-COPY posts-sync.sh updated.mjs known_hosts ./
+COPY posts-sync.sh updated.mjs bikes.mjs known_hosts ./
 USER 1000
 CMD ["/src/posts-sync.sh"]
 
