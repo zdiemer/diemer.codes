@@ -17,11 +17,13 @@ const projects = defineCollection({
   schema: z.object({
     id: z.string(),
     /** featured ones are on the home page, in this file's order */
-    group: z.enum(['featured', 'more', 'college']),
+    group: z.enum(['featured', 'cooking', 'sites', 'more', 'college']),
     status: z.enum(['running', 'shipped', 'building']).optional(),
     description: z.string(),
     site: z.string().url().optional(),
     repo: z.string().url().optional(),
+    /** the source is not public: shows a lock where the GitHub link would be */
+    private: z.boolean().default(false),
     /** 640x480, shown in the window that follows the mouse */
     image: z.string().optional(),
   }),

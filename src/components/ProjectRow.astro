@@ -2,7 +2,7 @@
 // one project: map symbol, name, what it is, and its links. Hovering it opens the picture (scripts/peek.js).
 import type { CollectionEntry } from 'astro:content';
 import { ICON } from '../data/symbols';
-const { id, status, description, site, repo, image } = (Astro.props as { p: CollectionEntry<'projects'> }).p.data;
+const { id, status, description, site, repo, image, private: locked } = (Astro.props as { p: CollectionEntry<'projects'> }).p.data;
 ---
 
 <li class="pj" data-peek={image} data-name={id}>
@@ -19,6 +19,15 @@ const { id, status, description, site, repo, image } = (Astro.props as { p: Coll
           />
         </svg>
       </a>
+    )
+  }
+  {
+    locked && (
+      <span class="gh lock" role="img" aria-label="private repo" title="Private repo">
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M3 7h10v7H3zM5.2 7V4.8a2.8 2.8 0 0 1 5.6 0V7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+        </svg>
+      </span>
     )
   }
 </li>

@@ -5,7 +5,8 @@
     "status": "running",
     "description": "track deals across peer-to-peer marketplaces",
     "site": "https://talaria.deals",
-    "image": "/projects/talaria.webp"
+    "image": "/projects/talaria.webp",
+    "private": true
   },
   {
     "id": "gamedex",
@@ -22,7 +23,16 @@
     "status": "running",
     "description": "choose a game to play from your Steam library",
     "site": "https://whatnow.gg",
-    "image": "/projects/whatnow.webp"
+    "image": "/projects/whatnow.webp",
+    "private": true
+  },
+  {
+    "id": "evergreen",
+    "group": "featured",
+    "status": "running",
+    "description": "personal finance and retirement planning dashboard",
+    "private": true,
+    "image": "/projects/evergreen.webp"
   },
   {
     "id": "selfhosted",
@@ -137,6 +147,12 @@
     "repo": "https://github.com/zdiemer/redalert2-recomp"
   },
   {
+    "id": "romnas",
+    "group": "more",
+    "description": "rebuilds my game library on a NAS from a recipe",
+    "private": true
+  },
+  {
     "id": "GamePicker",
     "group": "more",
     "description": "picks what to play next from my backlog",
@@ -183,5 +199,69 @@
     "group": "college",
     "description": "Breakout in Java with a level editor, a team project (2014)",
     "repo": "https://github.com/zdiemer/Breakout"
+  },
+  {
+    "id": "kelsey.green",
+    "group": "sites",
+    "description": "site for Kelsey Green’s matrescence consulting practice",
+    "site": "https://kelsey.green",
+    "image": "/projects/kelsey-green.webp"
+  },
+  {
+    "id": "rachelfreeman.art",
+    "group": "sites",
+    "description": "online store for Rachel Freeman’s oil paintings",
+    "site": "https://rachelfreeman.art",
+    "image": "/projects/rachelfreeman-art.webp"
+  },
+  {
+    "id": "luke.diemer.codes",
+    "group": "sites",
+    "description": "GeoCities-style page for my brother’s 30th birthday",
+    "site": "https://luke.diemer.codes",
+    "image": "/projects/luke.webp"
+  },
+  {
+    "id": "old.diemer.codes",
+    "group": "sites",
+    "description": "my personal site from 2019",
+    "site": "https://old.diemer.codes",
+    "image": "/projects/old-diemer-codes.webp"
+  },
+  {
+    "id": "zodemu",
+    "group": "cooking",
+    "description": "Tapwave Zodiac emulator in Rust",
+    "private": true
+  },
+  {
+    "id": "mophun-reloaded",
+    "group": "cooking",
+    "description": "reimplementation of Mophun, a mobile games platform from the early 2000s",
+    "private": true
+  },
+  {
+    "id": "wince-mobile-emu",
+    "group": "cooking",
+    "description": "Windows Mobile (Pocket PC) emulator",
+    "private": true
+  },
+  {
+    "id": "HolyG",
+    "group": "cooking",
+    "description": "Game Boy emulator written in HolyC",
+    "private": true
+  },
+  {
+    "id": "BrainBoy",
+    "group": "cooking",
+    "description": "Game Boy Color emulator written in Brainfuck",
+    "private": true
+  },
+  {
+    "id": "weird-turing",
+    "group": "cooking",
+    "description": "software built from things that have no business being computers",
+    "private": true
   }
 ]
