@@ -41,7 +41,7 @@ const land=(x,z)=>Math.max(0,elevA(x,z));
 function sh(t,s){const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(x));return x}
 function prog(v,f,names){const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,v));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,f));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))console.error(gl.getProgramInfoLog(p));const U={};names.forEach(n=>U[n]=gl.getUniformLocation(p,n));const nz=gl.getUniformLocation(p,'nz');if(nz){gl.useProgram(p);gl.uniform1i(nz,3)}return{p,U}}
 makeNoise(gl,3);   // unit 3, for good
-const COMMON=`uniform sampler2D nz;uniform mat4 PV;uniform vec3 cam;uniform vec3 bg;uniform vec2 fogR;uniform vec4 bnd;uniform vec4 hit;uniform vec4 clk;uniform vec4 foc;uniform float tim;uniform vec3 sunD;uniform vec4 lt,wx;
+const COMMON=`uniform sampler2D nz;uniform mat4 PV;uniform vec3 cam;uniform vec3 bg;uniform vec2 fogR;uniform vec4 bnd;uniform vec4 hit;uniform vec4 clk;uniform vec4 foc;uniform float tim;uniform vec3 sunD;uniform vec4 lt,wx;uniform vec2 dr;
 vec3 sunL(){return normalize(vec3(sunD.x,max(sunD.y,.12),sunD.z));}
 float dayF(){return lt.x;}
 float nightF(){return lt.y;}
@@ -49,7 +49,7 @@ vec3 sunC(){return mix(vec3(1.),vec3(1.,.68,.45),lt.z)*lt.w;}
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vnoise(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1.,0.)),u.x),mix(h21(i+vec2(0.,1.)),h21(i+1.),u.x),u.y);}
 float sn(vec2 q){return clamp((texture(nz,q*.25).r-.5)*1.7+.5,0.,1.);}   // smooth noise at vnoise's scale and range, without its square cells
-float csh(vec2 p){if(wx.x<.03)return 1.;vec2 q=p+wx.yz*tim*1.5;   // cloud shadows, drifting with the wind, as many as the sky is covered
+float csh(vec2 p){if(wx.x<.03)return 1.;vec2 q=p+dr*1.5;   // cloud shadows, drifting with the wind, as many as the sky is covered
   float n=(texture(nz,q*.00007).r-.5)*1.1+(texture(nz,q*.00031+.37).g-.5)*.5+.5;return 1.-.8*smoothstep(1.02-wx.x,1.14-wx.x,n);}
 // the data is a rectangle, but the map should not end like one: it dissolves over its outer fifth, rounded and ragged like mist
 float edgeA(vec2 p){vec2 h=(bnd.zw-bnd.xy)*.5,q=abs(p-bnd.xy-h)/h;q*=q;float r=sqrt(sqrt(dot(q,q)));if(r<.6)return 1.;
@@ -133,7 +133,7 @@ void main(){
   vec3 col=mix(mix(INK,vec3(.4,.66,.7),Nn),ACC,clamp(s*1.2+r,0.,1.));
   c=mix(c,col,a*(1.-.4*Nn*(1.-s)));
   c=fogit(c,wp);o=vec4(mix(bg,c,edgeA(wp.xz)),1.);}`,
-['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','N','O','C','EX','hole','wt','rb','tw','sw','oc','ow']);
+['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','dr','N','O','C','EX','hole','wt','rb','tw','sw','oc','ow']);
 
 // buildings: Int16 x4 = x*2, z*2, base*4, height*4 (0 on the bottom ring)
 const B=prog(`#version 300 es
@@ -169,7 +169,7 @@ void main(){
   if(co>0.)c=(bcol.rgb*(.62+.5*sh*D*sunC())+roof*.06)*mix(1.,bcol.a,Nn);   // bridge paint; .a = how lit it is at night
   c=mix(c,cc,clamp(s*.85+r*.6+fo*.18,0.,1.));
   c=fogit(c,wp);o=vec4(mix(bg,c,edgeA(wp.xz)),1.);}`,
-['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','EX','grow','go','coral','xs','org','bcol']);
+['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','dr','EX','grow','go','coral','xs','org','bcol']);
 
 // lines: roads + bridge cables. vec4 = x, y(m above sea), z, alpha
 const LN=prog(`#version 300 es
@@ -182,7 +182,7 @@ void main(){vec3 c=col;
     float tw=vnoise(vec2(u/9.-tim*1.3,wp.y/24.+tim*.2))*.7+vnoise(vec2(u/37.+tim*.4,wp.y/60.))*.6;c=mix(c,vec3(1.,.97,.9)*(.25+1.3*tw*tw),Nn);}
   c=mix(c,ACC,clamp(spot(wp.xz)*.9,0.,1.));float dc=distance(wp,cam),f=smoothstep(fogR.x,fogR.y,dc),e=edgeA(wp.xz);
   o=vec4(c,min(1.,al*am)*(1.-f*.85)*(ef>.5?e:ef<-.5?1.-e:1.)*(fd>0.?1.-smoothstep(fd*.45,fd,dc):1.));}`,
-['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','EX','lift','col','am','ef','fd','bl']);
+['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','dr','EX','lift','col','am','ef','fd','bl']);
 // points: cars, ferries, aviation lights. a = x, y(m), z, size px; c = rgba
 const PT=prog(`#version 300 es
 in vec4 a;in vec4 c;uniform mat4 PV;uniform vec3 cam;uniform float EX,ps;out vec4 col;out vec3 wp;
@@ -191,7 +191,7 @@ void main(){wp=vec3(a.x,a.y*EX,a.z);gl_Position=PV*vec4(wp+(cam-wp)*.002,1.);gl_
 `#version 300 es
 precision highp float;in vec4 col;in vec3 wp;in float ne;out vec4 o;${COMMON}
 void main(){vec2 d=gl_PointCoord*2.-1.;float r=dot(d,d);if(r>1.)discard;float f=smoothstep(fogR.x,fogR.y,distance(wp,cam));o=vec4(col.rgb,col.a*(1.-r)*(1.-f*.8)*max(ne,edgeA(wp.xz)));}`,
-['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','EX','ps']);
+['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','dr','EX','ps']);
 // aircraft: a low-poly airliner, instanced. p = model vertex (length 1, nose +z); ia = x, y(m), z, scale; ib = heading, pitch, roll, alpha
 const PL=prog(`#version 300 es
 in vec3 p;in vec4 ia;in vec4 ib;uniform mat4 PV;uniform float EX;out vec3 wp;out float al;
@@ -206,7 +206,7 @@ void main(){vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cam-wp)<0.)n=-n;
   float sh=clamp(dot(n,sunL()),0.,1.),D=dayF(),Nn=nightF();
   vec3 c=vec3(.95,.96,.95)*(vec3(.42)+.68*sh*D*sunC())*mix(1.,.34,Nn)+vec3(.05,.04,.03)*Nn*step(.5,n.y);
   o=vec4(fogit(c,wp),al);}`,
-['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','EX']);
+['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','dr','EX']);
 // transit vehicles: an instanced box. p = unit box (x, z in -.5..5, y 0..1, length along +z); ia = x, y, z, heading; ib = length, width, height, alpha; ic = colour
 const VH=prog(`#version 300 es
 in vec4 p;in vec4 ia;in vec4 ib;in vec4 ic;in vec4 id;uniform mat4 PV;uniform float EX;out vec3 wp;out float al,fl;out vec3 cl,ca;flat out int pt;
@@ -227,7 +227,7 @@ void main(){vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cam-wp)<0.)n=-n;
   if(k==6)c=mix(vec3(1.,.8,.5)*.75,vec3(1.,.93,.72)*1.5,Nn);
   if(k==7)c=mix(vec3(.55,.07,.05),vec3(1.,.14,.08)*1.3,Nn);
   o=vec4(fogit(c,wp),al*edgeA(wp.xz));}`,
-['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','EX']);
+['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','dr','EX']);
 // fog: camera-facing soft puffs, instanced. a = x, y, z, size; b = alpha, seed
 const FG=prog(`#version 300 es
 in vec2 q;in vec4 a;in vec3 b;uniform mat4 PV;uniform vec3 cR,cU;uniform float EX;out vec2 uv;out float al,sd,gy;out vec3 wp;
@@ -237,7 +237,7 @@ precision highp float;in vec2 uv;in float al,sd,gy;in vec3 wp;out vec4 o;uniform
 void main(){float r=length(uv);if(r>1.)discard;vec2 q=uv*vec2(.2,.1)+sd*vec2(7.3,3.1);q+=(texture(nz,q*.6+tim*.0015).rg-.5)*.16;   // stirred, so it curls
   float n=texture(nz,q+tim*.002).b*.68+texture(nz,q*3.7-tim*.004).a*.32;
   float m=smoothstep(1.,.1,r)*smoothstep(.36,.68,n)*smoothstep(gy,gy+45.,wp.y);o=vec4(fcol,m*al*edgeA(wp.xz));}`,
-['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','EX','cR','cU','fcol']);
+['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','dr','EX','cR','cU','fcol']);
 
 // fog deck: one sheet per layer across the region; the depth test lets hills and towers taller than the deck stand out of it
 const SH=prog(`#version 300 es
@@ -249,13 +249,13 @@ precision highp float;in vec3 wp;in vec2 uv;out vec4 o;uniform sampler2D ft;unif
 float field(vec2 u){vec2 S=vec2(textureSize(ft,0)),x=u*S-.5,f=fract(x);x-=f;vec2 f2=f*f,f3=f2*f,w0=(1.-f)*(1.-f)*(1.-f)/6.,w1=(4.-6.*f2+3.*f3)/6.,w3=f3/6.,w2=1.-w0-w1-w3,
   a=w0+w1,b=w2+w3,p0=(x-.5+w1/a)/S,p1=(x+1.5+w3/b)/S;
   return (texture(ft,p0).r*a.x+texture(ft,vec2(p1.x,p0.y)).r*b.x)*a.y+(texture(ft,vec2(p0.x,p1.y)).r*a.x+texture(ft,p1).r*b.x)*b.y;}
-void main(){float f=field(uv);if(f<.02)discard;vec2 p=wp.xz-wx.yz*tim;
+void main(){float f=field(uv);if(f<.02)discard;vec2 p=wp.xz-dr;
   p+=(texture(nz,p*.00013+tim*.0002).rg-.5)*1500.+(texture(nz,p*.0009-tim*.0006).ba-.5)*190.;   // stirred, so banks curl and fray
   float n=((texture(nz,p*.0000931+lay*.13).r-.5)*.62+(texture(nz,p*.00047+lay*.29).g-.5)*.4+(texture(nz,p*.0031+lay*.41).b-.5)*.2+(texture(nz,p*.017).a-.5)*.08)*1.15+.5,th=1.08-f*.95;
   float a=smoothstep(th-.14,th+.13,n)*la*edgeA(wp.xz);if(a<.004)discard;
   vec3 c=fcol*mix(.8,1.04,lay)+vec3(.24,.15,.07)*nightF()*(1.-lay*.5);    // brighter on top; city light glowing up through it at night
   o=vec4(fogit(c,wp),a);}`,
-['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','EX','rb','hy','ft','fcol','lay','la']);
+['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','dr','EX','rb','hy','ft','fcol','lay','la']);
 const shVao=gl.createVertexArray();gl.bindVertexArray(shVao);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
 gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
 {const l=gl.getAttribLocation(SH.p,'q');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,2,gl.FLOAT,false,0,0)}
@@ -475,6 +475,16 @@ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
 const fogAt=(x,z)=>{if(!ffOk)return 0;const u=Math.min(FTN-1.001,Math.max(0,(x-RB[0])/(RB[2]-RB[0])*FTN-.5)),v=Math.min(FTN-1.001,Math.max(0,(z-RB[1])/(RB[3]-RB[1])*FTN-.5)),
   i=u|0,j=v|0,a=u-i,b=v-j,k=j*FTN+i;return FF[k]*(1-a)*(1-b)+FF[k+1]*a*(1-b)+FF[k+FTN]*(1-a)*b+FF[k+FTN+1]*a*b};
+// what is drawn follows what was observed: it fades in once the land under it has loaded, and glides from one report to the next
+const SW={k:0,cover:0,rain:0,hz:0,wu:.5,wv:0,ws:4,base:280,top:560,dx:0,dz:0},FNEW=new Float32Array(FTN*FTN);let ftGo=0,ftAt=0,wxT0=0;
+const ftUp=()=>{gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,ftex);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,FTN,FTN,0,gl.RED,gl.UNSIGNED_BYTE,Uint8Array.from(FF,v=>Math.round(Math.min(1,v)*255)))};
+function stepWx(t,dt,ready){const W=live&&WX.ok;if(W&&!wxT0)wxT0=t;const on=W&&(ready||t-wxT0>8),e=reduce?1:1-Math.exp(-dt/1.4);
+  if(SW.k<.004){SW.base=WX.base;SW.top=WX.top}
+  SW.k=reduce?+on:Math.max(0,Math.min(1,SW.k+(on?dt/3:-dt/1.2)));
+  const g=on?WX:{cover:0,rain:0,hz:0,wu:.5,wv:0,ws:4};for(const q of['cover','rain','hz','wu','wv','ws'])SW[q]+=(g[q]-SW[q])*e;
+  if(on){SW.base+=(WX.base-SW.base)*e;SW.top+=(WX.top-SW.top)*e}
+  SW.dx+=SW.wu*dt;SW.dz+=SW.wv*dt;
+  if(ftGo&&t-ftAt>.1){const u=reduce?1:1-Math.exp(-(t-ftAt)/1.4);ftAt=t;let m=0;for(let i=0;i<FF.length;i++){const d=FNEW[i]-FF[i];m=Math.max(m,Math.abs(d));FF[i]+=d*u}if(m<.004||u===1){FF.set(FNEW);ftGo=0}ftUp()}}
 const COVER={FEW:.2,SCT:.45,BKN:.75,OVC:1,VV:1};
 async function pollWx(){const get=u=>fetch(u).then(r=>r.ok?r.json():null).catch(()=>null);
   const[ms,p1,p2]=await Promise.all([get('/wx/metar.json'),get('/wx/ports/9414296.json'),get('/wx/ports/9414797.json')]);
@@ -495,8 +505,8 @@ async function pollWx(){const get=u=>fetch(u).then(r=>r.ok?r.json():null).catch(
   const sea=Math.max(by.KHAF||0,by.KSFO||0,by['9414296']||0);
   for(const[la,lo,k]of[[37.76,-122.512,1],[37.81,-122.478,.95],[37.818,-122.53,1],[37.62,-122.495,1],[37.75,-122.66,1],[37.52,-122.6,1],[37.95,-122.72,1],[37.86,-122.6,.9]]){const[x,z]=toXZ(la,lo);pts.push([x,z,sea*k])}
   for(let j=0;j<FTN;j++)for(let i=0;i<FTN;i++){const x=RB[0]+(i+.5)/FTN*(RB[2]-RB[0]),z=RB[1]+(j+.5)/FTN*(RB[3]-RB[1]);let sw=0,sv=0;
-    for(const[px,pz,f]of pts){const w=1/((x-px)**2+(z-pz)**2+9e6);sw+=w;sv+=w*f}FF[j*FTN+i]=sv/sw}
-  ffOk=1;gl.bindTexture(gl.TEXTURE_2D,ftex);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,FTN,FTN,0,gl.RED,gl.UNSIGNED_BYTE,Uint8Array.from(FF,v=>Math.round(Math.min(1,v)*255)));
+    for(const[px,pz,f]of pts){const w=1/((x-px)**2+(z-pz)**2+9e6);sw+=w;sv+=w*f}FNEW[j*FTN+i]=sv/sw}
+  if(ffOk)ftGo=1;else{ffOk=1;FF.set(FNEW);ftUp()}
   bases.sort((a,b)=>a-b);const base=ground>.5?0:bases.length?bases[bases.length>>1]:300;
   Object.assign(WX,{ok:1,cover:Math.min(1,hi/Math.max(1,nh)),rain,base,top:base+(ground>.5?160:300),hz:Math.max(haze,ground*.8),
     wu:nw?ux/nw:3,wv:nw?uz/nw:0,ws:nw?Math.hypot(ux,uz)/nw:3});
@@ -622,7 +632,7 @@ function enterExplore(){if(free||!camS)return;free={tx:camS.tx,tz:camS.tz,ty:cam
   const el=document.documentElement;if(el.requestFullscreen&&!document.fullscreenElement)el.requestFullscreen({navigationUI:'hide'}).catch(()=>{})}
 function exitExplore(){if(!free)return;unfollow();free=null;PTR.clear();document.body.classList.remove('explore');dispatchEvent(new Event('scroll'));xBtn.setAttribute('aria-pressed','false');xLbl.textContent='Explore the map';
   if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}
-if(import.meta.env.DEV)window.__topo={land,rb:()=>[rbN,rbT.length,!!stVao],goto:o=>{if(!free)enterExplore();Object.assign(free,o);Object.assign(camS,o)},live:v=>live=v,tod:v=>{TEL.fill(v)},get TV(){return TV},get FL(){return FL},get SHIPS(){return SHIPS},follow:f=>follow(f)};   // dev only: put the camera somewhere for a screenshot
+if(import.meta.env.DEV)window.__topo={WX,land,rb:()=>[rbN,rbT.length,!!stVao],goto:o=>{if(!free)enterExplore();Object.assign(free,o);Object.assign(camS,o)},live:v=>live=v,tod:v=>{TEL.fill(v)},get TV(){return TV},get FL(){return FL},get SHIPS(){return SHIPS},follow:f=>follow(f)};   // dev only: put the camera somewhere for a screenshot
 if(xBtn){xBtn.hidden=false;xBtn.onclick=()=>free?exitExplore():enterExplore()}
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&free)exitExplore()});
 addEventListener('keydown',e=>{if(!free)return;const k=e.key,st=e.shiftKey?240:90;
@@ -1460,10 +1470,10 @@ function frame(now){
   // the sun: real (live) or scripted by section (tour); eased so a switch between them glides
   let el,az;if(live){const sp=sunPos(Date.now());el=sp.el*180/Math.PI;az=sp.az}else{const i=Math.min(TOD.length-2,Math.floor(sf)),u=sf-i;el=TEL[i]+(TEL[i+1]-TEL[i])*u;az=250*Math.PI/180}
   if(elS==null||reduce){elS=el;azS=az}else{elS+=(el-elS)*.05;azS+=(((az-azS)*180/Math.PI+540)%360-180)*Math.PI/180*.05}
-  const W8=live&&WX.ok,cov=W8?WX.cover:0,rain=W8?WX.rain:0;
+  stepWx(t,dt,!!rVao);const cov=SW.cover,rain=SW.rain<.01?0:SW.rain;
   sky={day:sm(-4,8,elS),night:1-sm(-10,3,elS),warm:(1-sm(3,22,elS))*sm(-7,0,elS),k:1-.62*cov-.15*rain};
   const sunD=[Math.cos(elS*Math.PI/180)*Math.sin(azS),Math.sin(elS*Math.PI/180),-Math.cos(elS*Math.PI/180)*Math.cos(azS)];
-  let bg=bgEl(elS);{const g=(bg[0]+bg[1]+bg[2])/3,o=Math.min(.75,cov*.45+rain*.3+(W8?WX.hz*.3:0));bg=bg.map((v,k)=>(v+(g*[.96,1,1.04][k]-v)*o)*(1-.22*rain))}
+  let bg=bgEl(elS);{const g=(bg[0]+bg[1]+bg[2])/3,o=Math.min(.75,cov*.45+rain*.3+SW.hz*.3);bg=bg.map((v,k)=>(v+(g*[.96,1,1.04][k]-v)*o)*(1-.22*rain))}
   const Nn=sky.night;
   {const k=bg.map(v=>Math.round(v*255)).join(',');if(k!==lastBg){lastBg=k;document.documentElement.style.setProperty('--sc',bg.map(v=>Math.round(v*255*.78)).join(','));document.body.style.background=`rgb(${k})`}}
   if(!drag)azOff*=Math.abs(scrollY-(frame.ly??scrollY))>0?.95:.998;frame.ly=scrollY;
@@ -1506,15 +1516,15 @@ function frame(now){
   }else{pres+=(0-pres)*.08;ring.style.opacity=0}
   // draw
   gl.clearColor(...bg,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
-  const hzK=live&&WX.ok?Math.min(.7,WX.hz):0,fogR=[camS.d*(1.05-.45*hzK),(camS.d*2.9+3000)*(1-.55*hzK)],ct=t-clkT,fo=camS.fo;
+  const hzK=Math.min(.7,SW.hz),fogR=[camS.d*(1.05-.45*hzK),(camS.d*2.9+3000)*(1-.55*hzK)],ct=t-clkT,fo=camS.fo;
   const setC=(U)=>{gl.uniformMatrix4fv(U.PV,false,PV);gl.uniform3f(U.cam,...eye);gl.uniform3f(U.bg,...bg);gl.uniform2f(U.fogR,...fogR);gl.uniform4f(U.bnd,...bnd);
     gl.uniform4f(U.hit,hit[0],hit[1],camS.d*.035,pres);gl.uniform4f(U.clk,clk[0],clk[1],reduce||ct>4?-1:ct,clk[3]);
     gl.uniform4f(U.foc,fo?fo.xz[0]:0,fo?fo.xz[1]:0,fo?fo.r:1,fo?fo.w:0);gl.uniform1f(U.EX,EX);gl.uniform1f(U.tim,reduce?0:t);
-    gl.uniform3f(U.sunD,...sunD);gl.uniform4f(U.lt,sky.day,sky.night,sky.warm,sky.k);gl.uniform4f(U.wx,cov,W8?WX.wu:0,W8?WX.wv:0,rain)};
+    gl.uniform3f(U.sunD,...sunD);gl.uniform4f(U.lt,sky.day,sky.night,sky.warm,sky.k);gl.uniform4f(U.wx,cov,SW.wu,SW.wv,rain);gl.uniform2f(U.dr,reduce?0:SW.dx,reduce?0:SW.dz)};
   stepWater(now);
   gl.useProgram(T.p);setC(T.U);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,wtex);gl.activeTexture(gl.TEXTURE0);gl.uniform1i(T.U.wt,1);gl.uniform4f(T.U.rb,...RB);
   {const sb=WA.sw.dir*Math.PI/180;gl.uniform4f(T.U.tw,GATE[0],GATE[1],reduce?0:curAt(Date.now()),WA.ax);gl.uniform4f(T.U.sw,-Math.sin(sb),Math.cos(sb),WA.sw.h,Math.max(4,WA.sw.t))}
-  {const wx=W8?WX.wu:3,wz=W8?WX.wv:0,l=Math.hypot(wx,wz)||1,w=W8?Math.min(WX.ws,14):4;gl.uniform4f(T.U.oc,wx/l,wz/l,Math.sqrt(.01+.0058*w),0);gl.uniform1i(T.U.ow,2);   // rms slope: Cox & Munk
+  {const wx=SW.wu,wz=SW.wv,l=Math.hypot(wx,wz)||1,w=Math.min(SW.ws,14);gl.uniform4f(T.U.oc,wx/l,wz/l,Math.sqrt(.01+.0058*w),0);gl.uniform1i(T.U.ow,2);   // rms slope: Cox & Munk
     // the small fast waves every other frame, the longer ones less often; from high up, where none can be made out, rarely
     if(!reduce){const f=ocK++;if(camS.d<9000)OCN.update([2,1,2,0][f&3],t);else if(f%10===0)OCN.update(f/10%3,t)}}
   gl.uniform2i(T.U.N,NX,NZ);gl.uniform2f(T.U.O,X0,Z0);gl.uniform1f(T.U.C,CELL);
@@ -1582,17 +1592,17 @@ function frame(now){
   gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.useProgram(PT.p);setC(PT.U);gl.uniform1f(PT.U.ps,dpr);gl.bindVertexArray(pVao);gl.bindBuffer(gl.ARRAY_BUFFER,pBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,pArr);gl.drawArrays(gl.POINTS,0,q);
   // fog, drawn last so it veils what sits inside it
   gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-  const LW=live&&WX.ok,ws=LW?Math.max(1.5,WX.ws)/5:1,dTop=LW?WX.top:210;
+  const LW=live,ws=LW?Math.max(1.5,SW.ws)/5:1,dTop=LW?SW.top:210,fk=LW?SW.k:1-SW.k;
   FOG.forEach((f,i)=>{f.ph+=mv*ws*(f.g?22:55)/(f.g?5900:11100);if(f.ph>1){f.ph-=1;f.lat=rnd()*2-1;f.alt=rnd()}
-    let[x,z,y,a]=fogPos(f);const g=land(x,z);if(LW)y=WX.base*.5+f.alt*(WX.top-WX.base*.5);y=Math.max(y,g+18);a*=1-sm(dTop-100,dTop,g);
-    fArr.set([x,y,z,f.sz,a*.11*(.3+.7*sm(700,7000,camS.d))*(LW?Math.min(1,fogAt(x,z)*1.3):dens),f.sd,g],i*7)});
+    let[x,z,y,a]=fogPos(f);const g=land(x,z);if(LW)y=SW.base*.5+f.alt*(SW.top-SW.base*.5);y=Math.max(y,g+18);a*=1-sm(dTop-100,dTop,g);
+    fArr.set([x,y,z,f.sz,a*.11*(.3+.7*sm(700,7000,camS.d))*fk*(LW?Math.min(1,fogAt(x,z)*1.3):dens),f.sd,g],i*7)});
   gl.useProgram(FG.p);setC(FG.U);gl.uniform3f(FG.U.cR,...xA);gl.uniform3f(FG.U.cU,...yA);
   const fcol=[.93,.97,.97].map((v,k)=>{const w=v+([1,.87,.78][k]-v)*sky.warm;return (w+([.4,.47,.56][k]-w)*sky.night)*(1-.18*cov)});
   gl.uniform3f(FG.U.fcol,...fcol);
   gl.bindVertexArray(fVao);gl.bindBuffer(gl.ARRAY_BUFFER,fBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,fArr);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,FOG.length);
-  if(LW&&ffOk){gl.useProgram(SH.p);setC(SH.U);gl.uniform4f(SH.U.rb,...RB);gl.uniform3f(SH.U.fcol,...fcol);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,ftex);gl.uniform1i(SH.U.ft,0);
-    gl.bindVertexArray(shVao);for(let k=0;k<4;k++){gl.uniform1f(SH.U.hy,WX.base+(WX.top-WX.base)*k/3);gl.uniform1f(SH.U.lay,k/3);gl.uniform1f(SH.U.la,.42*(.22+.78*sm(700,7000,camS.d)));gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}}
-  if(rain>.02){const B=camS.d*.7,Hr=camS.d*.45,len=Hr*.05,sp=t*(.9+rain*.4),g0=land(camS.tx,camS.tz),sx=(W8?WX.wu:0)*.03*len,sz=(W8?WX.wv:0)*.03*len;
+  if(SW.k>.004&&ffOk){gl.useProgram(SH.p);setC(SH.U);gl.uniform4f(SH.U.rb,...RB);gl.uniform3f(SH.U.fcol,...fcol);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,ftex);gl.uniform1i(SH.U.ft,0);
+    gl.bindVertexArray(shVao);for(let k=0;k<4;k++){gl.uniform1f(SH.U.hy,SW.base+(SW.top-SW.base)*k/3);gl.uniform1f(SH.U.lay,k/3);gl.uniform1f(SH.U.la,SW.k*SW.k*(3-2*SW.k)*.42*(.22+.78*sm(700,7000,camS.d)));gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}}
+  if(rain>.02){const B=camS.d*.7,Hr=camS.d*.45,len=Hr*.05,sp=t*(.9+rain*.4),g0=land(camS.tx,camS.tz),sx=SW.wu*.03*len,sz=SW.wv*.03*len;
     for(let k=0;k<RNN;k++){const r=RNS[k],y=g0+((r[1]-sp*r[3])%1+1)%1*Hr,x=camS.tx+(r[0]-.5)*2*B,z=camS.tz+(r[2]-.5)*2*B,al=.2*rain*r[3];
       rnA.set([x,y,z,al,x+sx,y-len,z+sz,0],k*8)}
     gl.useProgram(LN.p);setC(LN.U);gl.uniform1f(LN.U.ef,0);gl.uniform1f(LN.U.fd,0);gl.uniform3f(LN.U.col,.8,.87,.92);gl.uniform1f(LN.U.am,1);

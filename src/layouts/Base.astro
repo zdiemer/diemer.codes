@@ -77,7 +77,7 @@ const nav = [
     </nav>
     <slot />
     <footer class="foot gut">
-      <span>© {new Date().getFullYear()} Zach Diemer · <a href="/rss.xml">RSS</a> · <a href="https://github.com/zdiemer">GitHub</a></span>
+      <span>© {new Date().getFullYear()} Zach Diemer · <a href="/rss.xml">RSS</a> · <a href="https://github.com/zdiemer">GitHub</a> <a class="old" href="https://old.diemer.codes">Legacy site</a></span>
       {
         map && (
           <span>
@@ -163,4 +163,6 @@ const nav = [
     padding-block: 24px calc(24px + env(safe-area-inset-bottom, 0px));
   }
   .foot a { color: var(--dim); }
+  .foot .old { display: inline-block; margin-left: 8px; padding: 2px 9px; border: 1px solid var(--line); border-radius: 99px; text-decoration: none; }
+  .foot .old:hover { color: var(--ink); border-color: currentColor; }
 </style>
