@@ -137,13 +137,15 @@ void main(){
 ['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','dr','N','O','C','EX','hole','wt','rb','tw','sw','oc','ow']);
 
 // buildings: Int16 x4 = x*2, z*2, base*4, height*4 (0 on the bottom ring)
+// No `flat` varyings anywhere: on Apple's Metal, WebGL rewrites a copy of the index buffer for every draw that has one, which crashed iPhones.
+// up = how far the roof's ground is above the base, and the roof's height (the same on every vertex of a building)
 const B=prog(`#version 300 es
-in vec4 a;in float up;uniform mat4 PV;uniform float EX,grow,rig;uniform vec2 go;out vec3 wp;out float hy;out float hb;flat out float ht;
+in vec4 a;in vec2 up;uniform mat4 PV;uniform float EX,grow,rig;uniform vec2 go;out vec3 wp;out float hy;out float hb;out float ht;
 uniform float xs;uniform vec2 org;
 void main(){vec2 xz=org+a.xy*xs;float d=floor(distance(xz,go)/160.)*160.;float g=clamp(grow*1.4-d/7000.,0.,1.);g=g*g*(3.-2.*g);
-  float y=(a.z+a.w*g)*.25;hy=y;hb=a.w*g*.25;ht=hb;wp=vec3(xz.x,(a.z+up)*.25*mix(EX,1.,rig)+hb-up*.25,xz.y);gl_Position=PV*vec4(wp,1.);}`,
+  float y=(a.z+a.w*g)*.25;hy=y;hb=a.w*g*.25;ht=up.y*g*.25;wp=vec3(xz.x,(a.z+up.x)*.25*mix(EX,1.,rig)+hb-up.x*.25,xz.y);gl_Position=PV*vec4(wp,1.);}`,
 `#version 300 es
-precision highp float;in vec3 wp;in float hy;in float hb;flat in float ht;out vec4 o;uniform float coral,fe;uniform vec4 bcol;${COMMON}
+precision highp float;in vec3 wp;in float hy;in float hb;in float ht;out vec4 o;uniform float coral,fe;uniform vec4 bcol;${COMMON}
 void main(){
   float cat=floor(coral+.5),co=float(cat==1.),crown=float(cat==2.),su=float(cat==3.),lk=float(cat==4.);
   vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cam-wp)<0.)n=-n;
@@ -159,8 +161,8 @@ void main(){
     if(lk>0.)c=vec3(.9,.89,.84)*(vec3(.5)+.6*sh*D*sunC())*mix(1.,.5,Nn)+vec3(.26,.2,.12)*Nn*(1.-roof*.4);  // pale stone, floodlit after dark
     c+=wcol*mix(win*on,.14,far)*(1.-roof)*Nn*1.15*(1.-co)*(1.-crown)*(1.-su)*(1.-lk*.4);}
   else if(lk>0.)c=vec3(.9,.89,.84)*(vec3(.5)+.6*sh*D*sunC());
-  // December: strings of coloured bulbs along the eaves of about half of the houses (every wall's last vertex is a top one, so ht is the roof)
-  if(fe*Nn>0.&&coral<.5&&roof<.5&&ht>3.&&ht<17.){float id=h21(vec2(floor(ht*4.),dot(floor(wp.xz/45.),vec2(1.,7.))));
+  // December: strings of coloured bulbs along the eaves of about half of the houses (ht is the roof)
+  if(fe*Nn>0.&&coral<.5&&roof<.5&&ht>3.&&ht<17.){float id=h21(vec2(floor(ht*4.+.5),dot(floor(wp.xz/45.),vec2(1.,7.))));
     if(id<.5){float px=max(fwidth(hb),1e-4),w=max(.42,px*.75),ln=1.-smoothstep(w*.6,w,abs(ht-.5-hb));vec2 tg=normalize(vec2(-n.z,n.x)+1e-4);float u=dot(wp.xz,tg)/1.5,ce=floor(u),fw=fwidth(u);
       float ps=mix(h21(vec2(ce,id*91.)),fract(id*37.),smoothstep(.25,.8,fw));
       vec3 b=ps<.22?vec3(1.,.2,.14):ps<.44?vec3(.2,.95,.36):ps<.64?vec3(1.,.72,.22):ps<.82?vec3(.3,.55,1.):vec3(1.,.4,.75);if(id<.16)b=vec3(1.,.82,.5);
@@ -217,15 +219,15 @@ void main(){vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cam-wp)<0.)n=-n;
 ['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','dr','EX']);
 // transit vehicles: an instanced box. p = unit box (x, z in -.5..5, y 0..1, length along +z); ia = x, y, z, heading; ib = length, width, height, alpha; ic = colour
 const VH=prog(`#version 300 es
-in vec4 p;in vec4 ia;in vec4 ib;in vec4 ic;in vec4 id;uniform mat4 PV;uniform float EX;out vec3 wp;out float al,fl;out vec3 cl,ca;flat out int pt;
+in vec4 p;in vec4 ia;in vec4 ib;in vec4 ic;in vec4 id;uniform mat4 PV;uniform float EX;out vec3 wp;out float al,fl;out vec3 cl,ca;out float pt;
 void main(){float h=ia.w,pc=cos(ic.w),ps=sin(ic.w);vec3 q=p.xyz*vec3(ib.y,ib.z,ib.x);q=vec3(q.x,q.y*pc+q.z*ps,q.z*pc-q.y*ps);
-  al=ib.w;cl=ic.rgb;ca=id.rgb;fl=id.w;pt=int(p.w+.5);
+  al=ib.w;cl=ic.rgb;ca=id.rgb;fl=id.w;pt=p.w;
   vec3 w=vec3(q.x*cos(h)+q.z*sin(h),q.y,q.x*sin(h)-q.z*cos(h));wp=vec3(ia.x,ia.y*EX,ia.z)+w;gl_Position=PV*vec4(wp,1.);}`,
 `#version 300 es
-precision highp float;in vec3 wp;in float al,fl;in vec3 cl,ca;flat in int pt;out vec4 o;${COMMON}
+precision highp float;in vec3 wp;in float al,fl;in vec3 cl,ca;in float pt;out vec4 o;${COMMON}
 // parts: 0 livery, 1 glass, 2 roof, 3 running gear, 4 accent, 5 white, 6 head lights + sign (lead car), 7 tail lights (last car)
 void main(){vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cam-wp)<0.)n=-n;
-  vec3 V=normalize(cam-wp),L=sunL();float sh=clamp(dot(n,L),0.,1.),D=dayF(),Nn=nightF();int k=pt;
+  vec3 V=normalize(cam-wp),L=sunL();float sh=clamp(dot(n,L),0.,1.),D=dayF(),Nn=nightF();int k=int(pt+.5);
   if(k==6&&mod(fl,2.)<.5)k=0;if(k==7&&fl<1.5)k=0;
   vec3 b=k==2?mix(cl,vec3(.78,.8,.8),.55):k==3?vec3(.05,.055,.06):k==4?ca:k==5?vec3(.86,.88,.88):cl;
   vec3 c=b*(vec3(.5)+.6*sh*D*sunC()*csh(wp.xz))*mix(1.,.45,Nn);
@@ -763,14 +765,14 @@ async function buildRegionBld(){const u=await RBP;if(!u||!RG)return;
   for(let i=0;i<nt;i++,o+=8){const t={i:dv.getInt16(o,true),j:dv.getInt16(o+2,true),r:dv.getUint16(o+4,true),o:dv.getUint16(o+6,true)};nr+=t.r;no+=t.o;TT.push(t)}
   const u8=n=>{const a=u.subarray(o,o+n);o+=n;return a},u16=n=>{const a=u8(n*2),b=new Uint16Array(n);for(let i=0;i<n;i++)b[i]=a[i]|a[i+n]<<8;return b};
   const rx=u16(nr),rz=u16(nr),rl=u8(nr),rw=u8(nr),ra=u8(nr),rh=u8(nr),oc=u8(no),oh=u16(no);let nc=0;for(const c of oc)nc+=c;const od=new Int16Array(u16(nc*2).buffer);
-  const V=new Int16Array((nr*8+nc*2)*4),UP=new Int16Array(nr*8+nc*2),I=new Uint32Array(nr*30+nc*9),ec=typeof earcut==='function'?earcut:(f=>{const q=[];for(let k=1;k<f.length/2-1;k++)q.push(0,k,k+1);return q}),fl=new Float64Array(512),TS=4000;
+  const V=new Int16Array((nr*8+nc*2)*4),UP=new Int16Array((nr*8+nc*2)*2),I=new Uint32Array(nr*30+nc*9),ec=typeof earcut==='function'?earcut:(f=>{const q=[];for(let k=1;k<f.length/2-1;k++)q.push(0,k,k+1);return q}),fl=new Float64Array(512),TS=4000;
   let v=0,ii=0,kr=0,ko=0,kd=0,last=performance.now();
   for(const t of TT){const ox=RG.x0+t.i*TS,oz=RG.z0+t.j*TS,T={x:ox,z:oz,s:ii,big:0,n:0,h:0,y:0};let gm=0,hm=0;
     const put=(n,h)=>{let bs=1e9,hi=0,x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(let k=0;k<n;k++){const x=ox+fl[k*2],z=oz+fl[k*2+1];{const g=land(x,z);bs=Math.min(bs,g);hi=Math.max(hi,g)}x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z)}
       if(Math.hypot((x0+x1)/2-TACO[0],(z0+z1)/2-TACO[1])<14)return;   // modelled by hand
       hi=Math.min(hi,bs+h*.7);gm=Math.max(gm,bs);hm=Math.max(hm,bs+h);const v0=v;
       for(let j=Math.max(0,Math.floor((z0-RG.z0)/RG.cell));j<=Math.min(RG.nz-1,Math.floor((z1-RG.z0)/RG.cell));j++)for(let i=Math.max(0,Math.floor((x0-RG.x0)/RG.cell));i<=Math.min(RG.nx-1,Math.floor((x1-RG.x0)/RG.cell));i++)RR[j*RG.nx+i]=Math.max(RR[j*RG.nx+i],bs+h);   // roof grid, so the explore camera stays above these too
-      for(const hh of[0,h])for(let k=0;k<n;k++){V[v*4]=Math.round(fl[k*2]*5);V[v*4+1]=Math.round(fl[k*2+1]*5);V[v*4+2]=Math.round(bs*4)-(hh?0:4);V[v*4+3]=Math.round(hh*4);if(hh)UP[v]=Math.round((hi-bs)*4);v++}
+      for(const hh of[0,h])for(let k=0;k<n;k++){V[v*4]=Math.round(fl[k*2]*5);V[v*4+1]=Math.round(fl[k*2+1]*5);V[v*4+2]=Math.round(bs*4)-(hh?0:4);V[v*4+3]=Math.round(hh*4);UP[v*2+1]=Math.round(h*4);if(hh)UP[v*2]=Math.round((hi-bs)*4);v++}
       for(let k=0;k<n;k++){const k2=(k+1)%n;I[ii++]=v0+k;I[ii++]=v0+k2;I[ii++]=v0+n+k2;I[ii++]=v0+k;I[ii++]=v0+n+k2;I[ii++]=v0+n+k}
       if(n===4){for(const q of[0,1,2,0,2,3])I[ii++]=v0+n+q}else{const tr=ec(fl.subarray(0,n*2));for(let k=0;k<tr.length;k++)I[ii++]=v0+n+tr[k]}};
     for(let q=0;q<t.o;q++){const n=oc[ko],h=oh[ko++]/2;let x=0,z=0;for(let k=0;k<n;k++){x+=od[kd++];z+=od[kd++];fl[k*2]=x/2;fl[k*2+1]=z/2}put(n,h)}
@@ -782,7 +784,7 @@ async function buildRegionBld(){const u=await RBP;if(!u||!RG)return;
     if(performance.now()-last>14){await new Promise(r=>setTimeout(r));last=performance.now()}}
   const vao=gl.createVertexArray();gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,V.subarray(0,v*4),gl.STATIC_DRAW);
   const l=gl.getAttribLocation(B.p,'a');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.SHORT,false,0,0);
-  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,UP.subarray(0,v),gl.STATIC_DRAW);{const u=gl.getAttribLocation(B.p,'up');gl.enableVertexAttribArray(u);gl.vertexAttribPointer(u,1,gl.SHORT,false,0,0)}
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,UP.subarray(0,v*2),gl.STATIC_DRAW);{const u=gl.getAttribLocation(B.p,'up');gl.enableVertexAttribArray(u);gl.vertexAttribPointer(u,2,gl.SHORT,false,0,0)}
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,I.subarray(0,ii),gl.STATIC_DRAW);rbVao=vao;rbN=ii}
 async function buildRegion(){const d=await RGP;if(!d)return;const m=d.meta,q=i16(await unz(d.dem)),nx=m.nx,nz=m.nz,D=new Float32Array(nx*nz);
   for(let i=0;i<D.length;i++)D[i]=q[i]/10;
@@ -1301,15 +1303,15 @@ async function buildCity(){
   for(const t of R.tall){const n=t.v.length/2;nv+=n*2;ni+=n*6+(n-2)*3}for(const p of prisms){nv+=8;ni+=24+6}nv+=5000;ni+=20000;
   for(const t of ISL.alc.concat(ISL.ti)){const n=t.v.length/2;nv+=n*2+16;ni+=n*6+(n-2)*3+60}nv+=2400+14000;ni+=9000+36000;  // islands; bridge towers and piers
   const SKIP=new Set(ISL.ti.flatMap(t=>t.x||[]));  // DataSF footprints the new Treasure Island towers replace
-  const V=new Int16Array(nv*4),UP=new Int16Array(nv),I=new Uint32Array(ni),IC=[],IBW=[],IBE=[],GRP=[null,IC,IBW,IBE];ROOF=new Float32Array(NX*NZ);
+  const V=new Int16Array(nv*4),UP=new Int16Array(nv*2),I=new Uint32Array(ni),IC=[],IBW=[],IBE=[],GRP=[null,IC,IBW,IBE];ROOF=new Float32Array(NX*NZ);
   let v=0,ii=0;const flat=new Float64Array(Math.max(256,...R.tall.map(t=>t.v.length/2))*2+8),tri=[];
   const ec=typeof earcut==='function'?earcut:(f=>{const o=[];for(let k=1;k<f.length/2-1;k++)o.push(0,k,k+1);return o});
   function emit(pts,n,base,hb,ht,top,target,hi=null){ // hi: the highest ground under it, which carries the roof, so a stretched slope does not bury it
     // pts: Float64Array x,z (m); base: per-vertex metres or scalar
     const v0=v;for(let k=0;k<n;k++){const bs=typeof base==='number'?base:base[k];
-      V[v*4]=Math.round(pts[k*2]*2);V[v*4+1]=Math.round(pts[k*2+1]*2);V[v*4+2]=Math.round(bs*4);V[v*4+3]=Math.round(hb*4);v++}
+      V[v*4]=Math.round(pts[k*2]*2);V[v*4+1]=Math.round(pts[k*2+1]*2);V[v*4+2]=Math.round(bs*4);V[v*4+3]=Math.round(hb*4);UP[v*2+1]=Math.round(ht*4);v++}
     for(let k=0;k<n;k++){const bs=typeof base==='number'?base:base[k],tx=top?top[k*2]:pts[k*2],tz=top?top[k*2+1]:pts[k*2+1];
-      V[v*4]=Math.round(tx*2);V[v*4+1]=Math.round(tz*2);V[v*4+2]=Math.round(bs*4);V[v*4+3]=Math.round(ht*4);if(hi!=null)UP[v]=Math.round(Math.max(0,Math.min(hi-bs,ht*.7))*4);v++;
+      V[v*4]=Math.round(tx*2);V[v*4+1]=Math.round(tz*2);V[v*4+2]=Math.round(bs*4);V[v*4+3]=Math.round(ht*4);UP[v*2+1]=V[v*4+3];if(hi!=null)UP[v*2]=Math.round(Math.max(0,Math.min(hi-bs,ht*.7))*4);v++;
       const ci=Math.round((tx-X0)/CELL),cj=Math.round((tz-Z0)/CELL);if(ci>=0&&cj>=0&&ci<NX&&cj<NZ){const q=cj*NX+ci;ROOF[q]=Math.max(ROOF[q],bs+ht)}}
     const push=target?(...a)=>target.push(...a):(...a)=>{for(const x of a)I[ii++]=x};
     for(let k=0;k<n;k++){const k2=(k+1)%n;push(v0+k,v0+k2,v0+n+k2,v0+k,v0+n+k2,v0+n+k)}
@@ -1436,7 +1438,7 @@ async function buildCity(){
   bVao=gl.createVertexArray();gl.bindVertexArray(bVao);
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,V.subarray(0,v*4),gl.STATIC_DRAW);
   const l=gl.getAttribLocation(B.p,'a');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.SHORT,false,0,0);
-  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,UP.subarray(0,v),gl.STATIC_DRAW);{const u=gl.getAttribLocation(B.p,'up');gl.enableVertexAttribArray(u);gl.vertexAttribPointer(u,1,gl.SHORT,false,0,0)}
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,UP.subarray(0,v*2),gl.STATIC_DRAW);{const u=gl.getAttribLocation(B.p,'up');gl.enableVertexAttribArray(u);gl.vertexAttribPointer(u,2,gl.SHORT,false,0,0)}
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,I.subarray(0,ii),gl.STATIC_DRAW);
   grow0=performance.now()/1000;
 }
