@@ -2,7 +2,7 @@
 
 Personal site and blog. Topo edition: the home page flies over a 3D contour
 map of San Francisco as you scroll (real terrain, bathymetry and ~165k LiDAR
-building heights), from afternoon into night. Set in Sora and JetBrains Mono.
+building heights), under the city's real sun and weather. Set in Sora and JetBrains Mono.
 
 ## Layout
 

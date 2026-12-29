@@ -376,7 +376,7 @@ const LM=[
  {n:'Golden Gate Park',ll:[37.7694,-122.48202],area:1,t:1},
  {n:'Presidio',ll:[37.79892,-122.46618],area:1,t:1},
  {n:'Ocean Beach',ll:[37.75616,-122.51049],area:1,t:1},
- {n:'Lands End',ll:[37.78385,-122.50426],area:1,t:2},
+ {n:'Lands End',ll:[37.78800,-122.50556],cap:'Coastal Trail',t:1},
  {n:'Lake Merced',ll:[37.7197,-122.4937],area:1,t:2},
  {n:'San Francisco Bay',ll:[37.812,-122.405],area:1,t:1},
  {n:'Pacific Ocean',ll:[37.79,-122.521],area:1,t:1},
@@ -569,7 +569,7 @@ function fogPos(f){if(f.g===0){const x=-8300+f.ph*11100,w=x<GGX?650+(GGX-x)/4600
     return[x,-5520-Math.max(0,x-GGX)*.03+f.lat*w,(x<GGX?40+f.alt*130:25+f.alt*85),sm(0,.07,f.ph)*(1-sm(.72,1,f.ph))]}
   const x=-8300+f.ph*5900;return[x,1250+f.lat*2700,30+f.alt*90,sm(0,.1,f.ph)*(1-sm(.5,1,f.ph))*.85]}
 const sm=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
-const TOD=[0,.33,.6,.82,1],FOGD=[.6,1,.45,.85,.5],TEL=[35,8,-3,-9,-16];   // the scripted tour: time, fog, sun elevation per section
+let sunAt=null;   // null: the real sun and weather. The event previews put the sun at a height of their own (degrees), under a clear sky
 // ---------- sky: the real sun over the city, and the weather observed around the bay ----------
 // sun position (low-precision solar ephemeris, good to a fraction of a degree): elevation and azimuth (from north, clockwise), radians
 function sunPos(ms){const r=Math.PI/180,d=ms/864e5-10957.5,g=(357.529+.98560028*d)*r,q=280.459+.98564736*d,
@@ -589,7 +589,7 @@ const fogAt=(x,z)=>{if(!ffOk)return 0;const u=Math.min(FTN-1.001,Math.max(0,(x-R
 // what is drawn follows what was observed: it fades in once the land under it has loaded, and glides from one report to the next
 const SW={k:0,cover:0,rain:0,hz:0,sk:0,wu:.5,wv:0,ws:4,base:280,top:560,dx:0,dz:0,pc:0,a:0,sea:1},FNEW=new Float32Array(FTN*FTN);let ftGo=0,ftAt=0,wxT0=0,wxGo=0;
 const ftUp=()=>{gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,ftex);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,FTN,FTN,0,gl.RED,gl.UNSIGNED_BYTE,Uint8Array.from(FF,v=>Math.round(Math.min(1,v)*255)))};
-function stepWx(t,dt,ready){const W=live&&WX.ok;if(W&&!wxT0)wxT0=t;const on=W&&(ready||t-wxT0>20),e=reduce?1:1-Math.exp(-dt/1.4);
+function stepWx(t,dt,ready){const W=sunAt==null&&WX.ok;if(W&&!wxT0)wxT0=t;const on=W&&(ready||t-wxT0>20),e=reduce?1:1-Math.exp(-dt/1.4);
   if(SW.k<.004){SW.base=WX.base;SW.top=WX.top;SW.pc=WX.cover}else if(on)SW.pc+=(WX.cover-SW.pc)*(1-Math.exp(-dt/20));
   SW.k=reduce?+on:Math.max(0,Math.min(1,SW.k+(on?dt/3:-dt/1.2)));
   const g=on?WX:{cover:0,rain:0,hz:0,sk:FORCE==='smoke'?WX.sk:0,wu:.5,wv:0,ws:4};for(const q of['cover','rain','hz','sk','wu','wv','ws'])SW[q]+=(g[q]-SW[q])*e;
@@ -628,12 +628,7 @@ async function pollWx(){const get=u=>fetch(u).then(r=>r.ok?r.json():null).catch(
   const city=Math.max(by.KSFO||0,by['9414296']||0,sea*.8);
   WX.label=rain?(rain<.5?'Drizzle':'Rain'):city>.75&&ground>.5?'Fog':city>.55?'Marine layer':haze>.4?'Haze':WX.cover>.8?'Overcast':WX.cover>.5?'Cloudy':WX.cover>.2?'Partly cloudy':'Clear';
   skyEl&&(skyEl.textContent=WX.label+(WX.temp!=null?` · ${Math.round(WX.temp*9/5+32)}°F`:''))}
-const skyEl=document.getElementById('sky'),tmBtn=document.getElementById('tm');let live=true;
-try{live=localStorage.getItem('topo-time')!=='tour'}catch(e){}
-const showLive=()=>tmBtn?.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String((b.value==='live')===live)));
-const setLive=v=>{live=v;try{localStorage.setItem('topo-time',v?'live':'tour')}catch(e){}showLive();
-  if(skyEl&&!v)skyEl.textContent='scripted';else if(skyEl&&WX.ok)skyEl.textContent=WX.label+(WX.temp!=null?` · ${Math.round(WX.temp*9/5+32)}°F`:'')};
-tmBtn?.addEventListener('click',e=>{const b=e.target.closest('button');if(b)setLive(b.value==='live')});setLive(live);
+const skyEl=document.getElementById('sky');
 pollWx();setInterval(pollWx,300000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollWx()});
 // ---------- water: tides, the Golden Gate current, ocean swell (NOAA CO-OPS + NDBC, via nginx /water/*) ----------
 // msl: mean sea level above NAVD88 at each station (CO-OPS datums); the map's shoreline is taken as mean sea level
@@ -741,6 +736,19 @@ fetch('/topo/wiki.json').then(r=>r.ok?r.json():null).then(d=>{WIKI=d}).catch(()=
 const landmarkAt=(x,y)=>{if(!free)return null;const w=wildAt(x,y);if(w||!WIKI)return w;   // landmark cards open only while exploring the whole map
   const p=coarse?9:3;return LM.find(L=>L.vis&&L.r_&&WIKI[L.n]&&x>L.r_[0]-p&&x<L.r_[2]+p&&y>L.r_[1]-p&&y<L.r_[3]+p)||null};
 function openLandmark(L){if(fol)unfollow();lmk=L;card()}
+// on a wide screen a landmark's or animal's card opens beside what was clicked and goes along with it as the map moves, on the side
+// with room, and never off the screen or over the readouts. (On a phone it is a sheet at the bottom; what is followed keeps the corner.)
+let cdS=0,cdFor=null,cdW=0,cdH=0,cdHud=0;
+if(cardEl)new ResizeObserver(()=>{cdW=cardEl.offsetWidth;cdH=cardEl.offsetHeight}).observe(cardEl);
+function placeCard(proj,placed){if(!lmk||!cardEl||cardEl.hidden||innerWidth<=760){if(cdFor){cdFor=null;cardEl.style.cssText=''}return}
+  const L=lmk,p=proj(L.x,L.wild?L.g*EX:L.g*EX+(L.area?20:(L.hm||0)+6),L.z);
+  if(cdFor!==L){cdW=cardEl.offsetWidth;cdH=cardEl.offsetHeight;cdS=0;cdHud=hudEl.getBoundingClientRect().top}
+  if(p){const hw=(L.wild?36:(L.w||0)/2)+16,cy=p[1]-(L.wild?62:L.area?0:24+(L.h||0)/2),fits=s=>s>0?p[0]+hw+cdW<=W-16:p[0]-hw-cdW>=16;
+    if(!cdS||!fits(cdS))cdS=fits(1)?1:fits(-1)?-1:cdS||1;
+    const lo=cdHud-12-cdH>=16?cdHud-12-cdH:Hh-16-cdH,x=Math.max(16,Math.min(W-16-cdW,cdS>0?p[0]+hw:p[0]-hw-cdW)),y=Math.max(16,Math.min(lo,cy-cdH*.4));
+    cardEl.style.cssText=`left:0;top:0;right:auto;transform:translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;cdR=[x,y,x+cdW,y+cdH]}
+  cdFor=L;if(cdR)placed.push(cdR)}   // labels make way for it
+let cdR=null;
 function landmarkCard(){if(lmk.wild){wildCard(lmk);return}const w=WIKI[lmk.n];hlN=0;document.body.classList.add('following');
   cardEl.querySelector('div').innerHTML=`${w.i?`<img src="/topo/wiki/${esc(w.i)}" width="520" height="292" alt="">`:''}<b>${esc(lmk.n)}</b><p>${esc(w.t)}</p><small><a href="${esc(w.u)}" target="_blank" rel="noopener">${esc(w.n)} on Wikipedia</a> (CC BY-SA 4.0)${w.i?`<br>Photo: <a href="${esc(w.s)}" target="_blank" rel="noopener">${esc(w.by)}</a>, ${esc(w.l)}`:''}</small>`;
   cardEl.hidden=false;cardEl.scrollTop=0}
@@ -768,7 +776,7 @@ function enterExplore(){if(free||!camS)return;if(lmk){lmk=null;card()}free={tx:c
   const el=document.documentElement;if(el.requestFullscreen&&!document.fullscreenElement)el.requestFullscreen({navigationUI:'hide'}).catch(()=>{})}
 function exitExplore(){if(!free)return;lmk=null;fol?unfollow():card();free=null;PTR.clear();document.body.classList.remove('explore');dispatchEvent(new Event('scroll'));xBtn.setAttribute('aria-pressed','false');xLbl.textContent='Explore the map';
   if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}
-if(import.meta.env.DEV)window.__topo={xz:toXZ,get ROADS(){return ROADS},traffic:v=>{trHide=!v},get slow(){return trK.length},get carF(){return CARS.filter(c=>c.f<1).length},chxz:CH0,bikes:v=>{bkHide=!v},trees:v=>{trHid=!v},get WILD(){return WILD},get trN(){return[trDrawn,[...TRT.values()].filter(T=>T.vao).length,TRT.size,trBusy]},get BIKES(){return BIKES},WX,land,rb:()=>[rbN,rbT.length,!!stVao],goto:o=>{if(!free)enterExplore();Object.assign(free,{up:0},o);Object.assign(camS,o)},unfollow:()=>unfollow(),get eye(){return dbgEye},get free(){return{...free}},get bnd(){return bnd},live:v=>live=v,tod:v=>{TEL.fill(v)},get TV(){return TV},get FL(){return FL},get SHIPS(){return SHIPS},hits:b=>hits(b.dx,b.dz,b.dh,b.L,b.W),get near(){return near},get CARS(){return CARS},follow:f=>follow(f),get cam(){return{...camS}},get QK(){return QK},get ECB(){return ECB},folPos:()=>folPos()};   // dev only: put the camera somewhere for a screenshot
+if(import.meta.env.DEV)window.__topo={xz:toXZ,get ROADS(){return ROADS},traffic:v=>{trHide=!v},get slow(){return trK.length},get carF(){return CARS.filter(c=>c.f<1).length},chxz:CH0,bikes:v=>{bkHide=!v},trees:v=>{trHid=!v},get WILD(){return WILD},get trN(){return[trDrawn,[...TRT.values()].filter(T=>T.vao).length,TRT.size,trBusy]},get BIKES(){return BIKES},WX,land,rb:()=>[rbN,rbT.length,!!stVao],goto:o=>{if(!free)enterExplore();Object.assign(free,{up:0},o);Object.assign(camS,o)},unfollow:()=>unfollow(),get eye(){return dbgEye},get free(){return{...free}},get bnd(){return bnd},sun:v=>{sunAt=v},get TV(){return TV},get FL(){return FL},get SHIPS(){return SHIPS},hits:b=>hits(b.dx,b.dz,b.dh,b.L,b.W),get near(){return near},get CARS(){return CARS},follow:f=>follow(f),get cam(){return{...camS}},get QK(){return QK},get ECB(){return ECB},folPos:()=>folPos()};   // dev only: put the camera somewhere for a screenshot
 if(xBtn){xBtn.hidden=false;xBtn.onclick=()=>free?exitExplore():enterExplore()}
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&free)exitExplore()});
 addEventListener('keydown',e=>{if(!free)return;const k=e.key,st=e.shiftKey?240:90;
@@ -816,9 +824,9 @@ let ROOF=null,RR=null;const roofA=(x,z)=>{let s=land(x,z);if(ROOF&&inTile(x,z)){
 let HOL=holiday(Date.now());setInterval(()=>HOL=holiday(Date.now()),15000);
 // the preview row (?show): each button turns one event on and takes the camera to where it is best seen; no reload
 const SEE={christmas:[37.7958,-122.3975,322,13,1900],newyear:[37.7975,-122.3890,285,9,2700],july4:[37.8115,-122.4180,195,7,3000],giants:[37.7781,-122.3880,300,17,1300],quakes:[37.7800,-121.9650,20,48,24000],
- lunar:[37.7940,-122.4063,342,40,620],420:[37.7598,-122.4266,18,24,1150],pride:[37.7683,-122.4309,221,24,4000],fleet:[37.8125,-122.4240,200,8,2300],breakers:[37.7758,-122.4310,258,46,1300],halloween:[37.7935,-122.4006,322,22,1150],eye:[37.7580,-122.4480,58,10,1900]},TEL0=TEL.slice(),live0=live;
-function preview(k){setShow(k);const night=['christmas','newyear','july4','giants','lunar','pride','halloween'].includes(k),noon=['fleet','420','breakers'].includes(k);if(k==='fleet')jtS=true;if(k==='halloween')[SEE.halloween,SEE.eye]=[SEE.eye,SEE.halloween];live=night||noon?false:live0;TEL.splice(0,TEL.length,...(night?TEL0.map(()=>-13):noon?TEL0.map(()=>34):TEL0));
-  showLive();
+ lunar:[37.7940,-122.4063,342,40,620],420:[37.7598,-122.4266,18,24,1150],pride:[37.7683,-122.4309,221,24,4000],fleet:[37.8125,-122.4240,200,8,2300],breakers:[37.7758,-122.4310,258,46,1300],halloween:[37.7935,-122.4006,322,22,1150],eye:[37.7580,-122.4480,58,10,1900]};
+function preview(k){setShow(k);const night=['christmas','newyear','july4','giants','lunar','pride','halloween'].includes(k),noon=['fleet','420','breakers'].includes(k);if(k==='fleet')jtS=true;if(k==='halloween')[SEE.halloween,SEE.eye]=[SEE.eye,SEE.halloween];sunAt=night?-13:noon?34:null;
+  
   HOL=holiday(Date.now());HRT=-99;pollGame().then(()=>{if(k==='giants')HRT=performance.now()/1000+1});pollCity();
   const v=SEE[k];if(v){if(!free)enterExplore();if(free){unfollow();const[tx,tz]=toXZ(v[0],v[1]);Object.assign(free,{tx,tz,hd:v[2],pt:v[3],d:v[4],up:0})}}else if(free)exitExplore();
   document.querySelectorAll('#shows button').forEach(b=>b.setAttribute('aria-pressed',String(b.value===k)))}
@@ -927,7 +935,7 @@ async function pollWild(){if(wlBusy||document.hidden||!wildOn()||Date.now()-wlAt
 // which to show: called once the map's own labels have their places, with what tells whether a box is free
 let wlUi=[],wlUt=0;
 function placeWild(proj,free_,placed){const on=wildOn(),Q=[],kinds=new Set();if(!on&&!wlKey)return;
-  if(on){const n=performance.now();if(n-wlUt>500){wlUt=n;wlUi=[hudEl,xBtn,lmk&&cardEl].filter(Boolean).map(e=>{const b=e.getBoundingClientRect();return[b.left,b.top,b.right,b.bottom]}).filter(b=>b[2]>b[0])}placed.push(...wlUi)}   // nor under the readouts, the button or an open card
+  if(on){const n=performance.now();if(n-wlUt>500){wlUt=n;wlUi=[hudEl,xBtn,innerWidth<=760&&lmk&&cardEl].filter(Boolean).map(e=>{const b=e.getBoundingClientRect();return[b.left,b.top,b.right,b.bottom]}).filter(b=>b[2]>b[0])}placed.push(...wlUi)}   // nor under the readouts, the button or an open card
   for(const w of WILD){w.want=0;if(!on||w.bad||Math.abs(w.x-camS.tx)>WLD*2||Math.abs(w.z-camS.tz)>WLD*2)continue;const p=proj(w.x,w.g*EX,w.z);if(!p||p[0]<40||p[0]>W-40||p[1]<120||p[1]>Hh-20)continue;
     Q.push([w.pr+(w.vis?9:0)+(lmk===w?99:0)-Math.hypot(w.x-camS.tx,w.z-camS.tz)/camS.d*4,w,p])}
   Q.sort((a,b)=>b[0]-a[0]);let n=0;for(const[,w,p]of Q){if(n>=WLN)break;if(kinds.has(w.n))continue;const r=[p[0]-36,p[1]-114,p[0]+36,p[1]-12];if(!free_([r[0]-5,r[1]-4,r[2]+5,r[3]+4]))continue;placed.push(r);kinds.add(w.n);n++;w.want=1;w.r_=r;
@@ -1005,7 +1013,7 @@ async function pollGame(){let wait=18e5;if(!document.hidden){const g=await fetch
       const sp=PARK.el.querySelector('span'),sm=g?`<small>${esc(performance.now()/1000-HRT<16?'home run!':g.cap)}</small>`:'';if(PARK.cap!==sm){PARK.cap=sm;sp.innerHTML=PARK.n+sm;PARK.w=0}PARK.t=g&&g.state==='Live'?1:2;PARK.hot=g&&g.state==='Live'?'projects':PARK.hot0;}
     if(GAME)wait=FORCE==='giants'?4000:GAME.state==='Live'?30000:GAME.state==='Preview'?3e5:18e5}else wait=60000;clearTimeout(gameT);gameT=setTimeout(pollGame,wait)}
 async function pollCity(){if(document.hidden)return;const[al,air]=await Promise.all([fetchAlerts(),fetchAir()]);
-  const a=document.getElementById('alert');if(a&&al){a.hidden=!al.length;a.textContent=al[0]||'';a.title=al.length>1?'Also: '+al.slice(1).join(', '):'Forecast and details at weather.gov'}
+  const a=document.getElementById('alert');if(a&&al){a.hidden=!al.length;a.innerHTML=esc(al[0]||'').replace(/ (?:from|until|through) .*$/,'<span class="xd">$&</span>');a.title=al.length>1?'Also: '+al.slice(1).join(', '):'Forecast and details at weather.gov'}
   if(air){WX.sk=sm(90,260,air.aqi);const e=document.getElementById('aqi');if(e)e.textContent=air.label}}
 regionReady.then(()=>{setTimeout(pollTraffic,coarse?6000:2500);setInterval(pollTraffic,300000);let rdAt=0;setInterval(()=>{if(free&&!document.hidden&&Date.now()-rdAt>300000){rdAt=Date.now();pollRoads()}},2000);setInterval(pollBikes,2000);setInterval(pollWild,2000);pollQuakes();setInterval(pollQuakes,120000);pollGame();pollCity();setInterval(pollCity,300000)});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){pollQuakes();pollCity()}});
@@ -1934,14 +1942,13 @@ function flyTo(f,t){const e=Math.min(30,Math.max(0,t-f.t0));if(f.gnd){const q=Ma
   if(Math.abs(w)>1e-4){x+=v/w*(Math.cos(f.trk)-Math.cos(h));z-=v/w*(Math.sin(h)-Math.sin(f.trk))}else{x+=Math.sin(h)*v*a;z-=Math.cos(h)*v*a}
   const sx=Math.sin(h)*v,sz=-Math.cos(h)*v;return[x+sx*(e-a),Math.max(f.y+f.vy*Math.min(e,20),0),z+sz*(e-a),sx,f.vy,sz,h]}
 function planeAt(sx,sy){let best=null,bd=26;for(const o of FL.values()){if(!o.vis)continue;const d=Math.hypot(o.sx-sx,o.sy-sy);if(d<bd){bd=d;best=o}}return best}
-let dbgEye=null,camS=null,fogD=0,lastOcc=0,on=-1,tod=0,dens=.6,lastBg='',pf=0,elS=null,azS=0,sky={day:1,night:0,warm:0,k:1};
+let dbgEye=null,camS=null,fogD=0,lastOcc=0,on=-1,lastBg='',pf=0,elS=null,azS=0,sky={day:1,night:0,warm:0,k:1};
 function frame(now){
   const t=now/1000,dt=Math.min(.05,pf?(now-pf)/1000:.016);pf=now;EX+=(exT-EX)*.08;
   const sf=shotAt();{const q=folPos();if(fol&&!q)unfollow();if(free){if(free.up&&free.d<free.pd)free.up*=free.d/free.pd;free.pd=free.d;free.ty=groundAt(free.tx,free.tz)+(free.up||0)}if(q){free.tx=q[0];free.ty=q[1];free.tz=q[2];if(now-(fol.at||0)>1000){fol.at=now;card()}}}
   const target=free||lerpShot(sf);
-  {const i=Math.min(TOD.length-2,Math.floor(sf)),u=sf-i;const tt=TOD[i]+(TOD[i+1]-TOD[i])*u,dd=FOGD[i]+(FOGD[i+1]-FOGD[i])*u;tod+=(tt-tod)*(reduce?1:.05);dens+=(dd-dens)*(reduce?1:.03)}
-  // the sun: real (live) or scripted by section (tour); eased so a switch between them glides
-  let el,az;if(live){const sp=sunPos(Date.now());el=sp.el*180/Math.PI;az=sp.az}else{const i=Math.min(TOD.length-2,Math.floor(sf)),u=sf-i;el=TEL[i]+(TEL[i+1]-TEL[i])*u;az=250*Math.PI/180}
+  // the sun as it is now, or where a preview has put it; eased so a switch between them glides
+  let el,az;if(sunAt==null){const sp=sunPos(Date.now());el=sp.el*180/Math.PI;az=sp.az}else{el=sunAt;az=250*Math.PI/180}
   if(elS==null||reduce){elS=el;azS=az}else{elS+=(el-elS)*.05;azS+=(((az-azS)*180/Math.PI+540)%360-180)*Math.PI/180*.05}
   stepWx(t,dt,wxGo&&t>wxGo&&t-grow0>2.5);const cov=SW.cover,rain=SW.rain<.01?0:SW.rain;
   sky={day:sm(-4,8,elS),night:1-sm(-10,3,elS),warm:(1-sm(3,22,elS))*sm(-7,0,elS),k:1-.62*cov-.15*rain};
@@ -2096,10 +2103,10 @@ function frame(now){
   gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.useProgram(PT.p);setC(PT.U);gl.uniform1f(PT.U.ps,dpr);gl.bindVertexArray(pVao);gl.bindBuffer(gl.ARRAY_BUFFER,pBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,pArr,0,Math.max(8,q*8));gl.drawArrays(gl.POINTS,0,q);
   // fog, drawn last so it veils what sits inside it
   gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-  const LW=live,ws=LW?Math.max(1.5,SW.ws)/5:1,dTop=LW?SW.top:210,fk=LW?SW.k:1-SW.k;
+  const LW=sunAt==null,ws=LW?Math.max(1.5,SW.ws)/5:1,dTop=LW?SW.top:210,fk=LW?SW.k:1-SW.k;
   FOG.forEach((f,i)=>{f.ph+=mv*ws*(f.g?22:55)/(f.g?5900:11100);if(f.ph>1){f.ph-=1;f.lat=rnd()*2-1;f.alt=rnd()}
     let[x,z,y,a]=fogPos(f);const g=land(x,z);if(LW)y=SW.base*.5+f.alt*(SW.top-SW.base*.5);y=Math.max(y/EX,g+18/EX);a*=1-sm(dTop-100,dTop,g*EX);
-    fArr.set([x,y,z,f.sz,a*.11*(.3+.7*sm(700,7000,camS.d))*fk*(LW?Math.min(1,fogAt(x,z)*1.3):dens),f.sd,g],i*7)});
+    fArr.set([x,y,z,f.sz,a*.11*(.3+.7*sm(700,7000,camS.d))*fk*(LW?Math.min(1,fogAt(x,z)*1.3):.6),f.sd,g],i*7)});
   gl.useProgram(FG.p);setC(FG.U);gl.uniform3f(FG.U.cR,...xA);gl.uniform3f(FG.U.cU,...yA);
   const fcol=[.93,.97,.97].map((v,k)=>{const w=v+([1,.87,.78][k]-v)*sky.warm;return (w+([.4,.47,.56][k]-w)*sky.night)*(1-.18*cov)});
   gl.uniform3f(FG.U.fcol,...fcol);
@@ -2138,6 +2145,7 @@ function frame(now){
   const placed=[],cap=coarse?5:lvl?12:8;let nP=0;
   let under=false;if(!free){const h=hudEl.getBoundingClientRect();for(const c of cols){const b=c.getBoundingClientRect();if(b.bottom>0&&b.top<Hh)placed.push([b.left,b.top,b.right,b.bottom]);if(b.bottom>h.top&&b.top<h.bottom)under=true}}
   if(under!==frame.un)document.body.classList.toggle('under',frame.un=under);   // never under the page's own text
+  placeCard(proj,placed);
   const free_=(r)=>placed.every(q=>r[2]<q[0]||r[0]>q[2]||r[3]<q[1]||r[1]>q[3]);
   for(const c of PQ){let r;
     if(c.L){const L=c.L;r=L.area?[c.x-L.w/2,c.y+6-L.h,c.x+L.w/2,c.y+6]:[c.x-L.w/2,c.y-24-L.h,c.x+L.w/2,c.y-24]}
@@ -2153,7 +2161,7 @@ function frame(now){
   placeWild(proj,free_,placed);
   // hud
   const[la,lo]=toLL(camS.tx,camS.tz);hudLL.textContent=`${la.toFixed(4)}° N · ${(-lo).toFixed(4)}° W`;hudAlt.textContent=(eye[1]/1000).toFixed(1)+' km';
-  if(live){const s2=SFT.format(new Date());if(clockEl.textContent!==s2)clockEl.textContent=s2}else{const m=Math.round(15.5*60+tod*345);clockEl.textContent=`${m/60|0}:${String(m%60).padStart(2,'0')}`}
+  {const s2=sunAt==null?SFT.format(new Date()):sunAt<0?'night':'midday';if(clockEl.textContent!==s2)clockEl.textContent=s2}
   hudHdg.textContent=String(Math.round(((hd*180/Math.PI)%360+360)%360)).padStart(3,'0')+'°';
   const yy=scrollY+Hh*.5;let o=0;secs.forEach((s,i)=>{if(s.offsetTop<=yy)o=i});
   if(scrollY+Hh>=document.documentElement.scrollHeight-4)o=secs.length-1;   // the short last section never reaches mid-screen
