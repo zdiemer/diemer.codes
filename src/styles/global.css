@@ -72,7 +72,7 @@ p { margin: 0 0 14px; color: var(--dim); max-width: 44ch; }
 p.lede { color: var(--ink); font-size: 18px; }
 .dim { color: var(--dim); }
 
-/* waypoint marker + coordinate line, shared by the map sections and the inner pages */
+/* place marker, and the small line under it, shared by the map sections and the inner pages */
 .wp {
   display: flex;
   align-items: center;
@@ -80,8 +80,9 @@ p.lede { color: var(--ink); font-size: 18px; }
   color: var(--acc);
   font-size: 14px;
   font-weight: 700;
-  margin-bottom: 4px;
+  margin-bottom: 10px;
 }
+.wp:has(+ .coord) { margin-bottom: 4px; }
 .wp::before {
   content: '';
   flex: none;

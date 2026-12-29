@@ -1,0 +1,43 @@
+---
+import Base from '../layouts/Base.astro';
+---
+
+<Base title="credits · diemer.codes" description="Where the map on diemer.codes gets its data.">
+  <main class="sheet gut">
+    <h1>Credits</h1>
+    <p class="lede">Where the map’s data comes from.</p>
+
+    <h2>The map</h2>
+    <dl>
+      <dt>Terrain and seabed</dt><dd>USGS 3DEP and NOAA, via AWS Terrain Tiles</dd>
+      <dt>Buildings</dt><dd>DataSF; outside the city, <a href="https://overturemaps.org">Overture Maps</a> (© OpenStreetMap contributors, Microsoft, Esri Community Maps)</dd>
+      <dt>Roads, bridges, rail and ferry lines, shoreline, runways, places</dt><dd>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</dd>
+    </dl>
+
+    <h2>Live data</h2>
+    <dl>
+      <dt>Aircraft</dt><dd><a href="https://adsb.fi">adsb.fi</a> open data; routes from <a href="https://github.com/vradarserver/standing-data">Virtual Radar Server standing data</a></dd>
+      <dt>Ships</dt><dd><a href="https://openwaters.io/ais/">Open Waters AIS</a>, <a href="https://www.aishub.net">AISHub</a>, aisstream.io and volunteer receivers</dd>
+      <dt>Transit</dt><dd><a href="https://www.bart.gov/schedules/developers">BART</a> and <a href="https://511.org/open-data">511.org</a></dd>
+      <dt>Freeway speeds and lane closures</dt><dd><a href="https://pems.dot.ca.gov">Caltrans</a></dd>
+      <dt>Highway incidents</dt><dd>California Highway Patrol</dd>
+      <dt>Bike share docks</dt><dd>Public GBFS feed</dd>
+      <dt>Weather and alerts</dt><dd><a href="https://www.weather.gov">National Weather Service</a>, <a href="https://aviationweather.gov/data/api/">aviationweather.gov</a> and NOAA <a href="https://tidesandcurrents.noaa.gov/ports.html">PORTS</a></dd>
+      <dt>Air quality</dt><dd><a href="https://open-meteo.com">Open-Meteo</a>, with Copernicus CAMS</dd>
+      <dt>Tides, currents and swell</dt><dd>NOAA <a href="https://tidesandcurrents.noaa.gov/">CO-OPS</a> and <a href="https://www.ndbc.noaa.gov/station_page.php?station=46237">NDBC buoy 46237</a></dd>
+      <dt>Earthquakes</dt><dd><a href="https://earthquake.usgs.gov">USGS</a></dd>
+      <dt>Giants scores</dt><dd>© MLB Advanced Media, L.P.</dd>
+    </dl>
+  </main>
+</Base>
+
+<style>
+  .lede { margin-bottom: 40px; }
+  h2 { font-size: 22px; margin: 0 0 6px; }
+  dl { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr); max-width: 900px; margin: 0 0 44px; }
+  dt, dd { margin: 0; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  dt { font-weight: 700; padding-right: 24px; }
+  dd { color: var(--dim); }
+  dd a { color: var(--ink); }
+  @media (max-width: 640px) { dl { display: block; } dt { border: 0; padding-bottom: 0; } dd { padding-top: 2px; } }
+</style>

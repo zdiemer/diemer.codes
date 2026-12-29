@@ -576,9 +576,10 @@ async function pollWx(){const get=u=>fetch(u).then(r=>r.ok?r.json():null).catch(
   skyEl&&(skyEl.textContent=WX.label+(WX.temp!=null?` · ${Math.round(WX.temp*9/5+32)}°F`:''))}
 const skyEl=document.getElementById('sky'),tmBtn=document.getElementById('tm');let live=true;
 try{live=localStorage.getItem('topo-time')!=='tour'}catch(e){}
-const setLive=v=>{live=v;try{localStorage.setItem('topo-time',v?'live':'tour')}catch(e){}if(tmBtn){tmBtn.textContent=v?'live':'tour';tmBtn.setAttribute('aria-pressed',String(v))}
+const showLive=()=>tmBtn?.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String((b.value==='live')===live)));
+const setLive=v=>{live=v;try{localStorage.setItem('topo-time',v?'live':'tour')}catch(e){}showLive();
   if(skyEl&&!v)skyEl.textContent='scripted';else if(skyEl&&WX.ok)skyEl.textContent=WX.label+(WX.temp!=null?` · ${Math.round(WX.temp*9/5+32)}°F`:'')};
-tmBtn?.addEventListener('click',()=>setLive(!live));setLive(live);
+tmBtn?.addEventListener('click',e=>{const b=e.target.closest('button');if(b)setLive(b.value==='live')});setLive(live);
 pollWx();setInterval(pollWx,300000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollWx()});
 // ---------- water: tides, the Golden Gate current, ocean swell (NOAA CO-OPS + NDBC, via nginx /water/*) ----------
 // msl: mean sea level above NAVD88 at each station (CO-OPS datums); the map's shoreline is taken as mean sea level
@@ -747,7 +748,7 @@ let HOL=holiday(Date.now());setInterval(()=>HOL=holiday(Date.now()),15000);
 const SEE={christmas:[37.7958,-122.3975,322,13,1900],newyear:[37.7975,-122.3890,285,9,2700],july4:[37.8115,-122.4180,195,7,3000],giants:[37.7781,-122.3880,300,17,1300],quakes:[37.7800,-121.9650,20,48,24000],
  lunar:[37.7940,-122.4063,342,40,620],420:[37.7598,-122.4266,18,24,1150],pride:[37.7683,-122.4309,221,24,4000],fleet:[37.8125,-122.4240,200,8,2300],breakers:[37.7758,-122.4310,258,46,1300],halloween:[37.7935,-122.4006,322,22,1150],eye:[37.7580,-122.4480,58,10,1900]},TEL0=TEL.slice(),live0=live;
 function preview(k){setShow(k);const night=['christmas','newyear','july4','giants','lunar','pride','halloween'].includes(k),noon=['fleet','420','breakers'].includes(k);if(k==='fleet')jtS=true;if(k==='halloween')[SEE.halloween,SEE.eye]=[SEE.eye,SEE.halloween];live=night||noon?false:live0;TEL.splice(0,TEL.length,...(night?TEL0.map(()=>-13):noon?TEL0.map(()=>34):TEL0));
-  if(tmBtn){tmBtn.textContent=live?'live':'tour';tmBtn.setAttribute('aria-pressed',String(live))}
+  showLive();
   HOL=holiday(Date.now());HRT=-99;pollGame().then(()=>{if(k==='giants')HRT=performance.now()/1000+1});pollCity();
   const v=SEE[k];if(v){if(!free)enterExplore();if(free){unfollow();const[tx,tz]=toXZ(v[0],v[1]);Object.assign(free,{tx,tz,hd:v[2],pt:v[3],d:v[4]})}}else if(free)exitExplore();
   document.querySelectorAll('#shows button').forEach(b=>b.setAttribute('aria-pressed',String(b.value===k)))}

@@ -8,7 +8,7 @@ interface Props {
   publishedDate?: Date;
   tags?: string[];
   jsonLd?: object;
-  /** The home page: the nav floats over the map and the footer carries the map credits. */
+  /** The home page: the nav floats over the map and the footer links to the map credits. */
   map?: boolean;
 }
 
@@ -83,19 +83,7 @@ const nav = [
       {
         map && (
           <span>
-            Elevation and bathymetry: USGS 3DEP and NOAA via AWS Terrain Tiles · Buildings: DataSF
-            footprints with LiDAR heights; beyond the city <a href="https://overturemaps.org">Overture Maps</a> (© OpenStreetMap contributors,
-            Microsoft, Esri Community Maps) · Towers, bridges, roads, shoreline, runways, ferry routes and places: ©{' '}
-            <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · Live
-            aircraft: <a href="https://adsb.fi">adsb.fi</a> open data · Routes:
-            <a href="https://github.com/vradarserver/standing-data">Virtual Radar Server standing data</a> · Live
-            ships: <a href="https://openwaters.io/ais/">Open Waters AIS</a>, <a href="https://www.aishub.net">AISHub</a>, aisstream.io and volunteer receivers · Live
-            transit: <a href="https://www.bart.gov/schedules/developers">BART</a> GTFS-realtime and
-            <a href="https://511.org/open-data">511.org</a> open data; rail and ferry lines © OpenStreetMap contributors · Weather:
-            NOAA/NWS airport observations via <a href="https://aviationweather.gov/data/api/">aviationweather.gov</a> and NOAA
-            <a href="https://tidesandcurrents.noaa.gov/ports.html">PORTS</a> visibility · Tides and currents: NOAA <a href="https://tidesandcurrents.noaa.gov/">CO-OPS</a>; swell: NOAA
-            <a href="https://www.ndbc.noaa.gov/station_page.php?station=46237">NDBC buoy 46237</a> · Alerts: <a href="https://www.weather.gov">National Weather Service</a> · Earthquakes:
-            <a href="https://earthquake.usgs.gov">USGS</a> · Air quality: <a href="https://open-meteo.com">Open-Meteo</a> with Copernicus CAMS · Freeway speeds: <a href="https://pems.dot.ca.gov">Caltrans PeMS</a>; incidents: CHP; lane closures: Caltrans · Bike share docks: public GBFS feed · Giants scores: © MLB Advanced Media, L.P.
+            Map: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors and <a href="/credits">others</a>
           </span>
         )
       }
