@@ -392,15 +392,15 @@ const YBP=[[6489,-4327],[6604,-4461]];   // Yerba Buena Tunnel's portals (OSM)
 const BAYT=[[37.7908052,-122.3859886],[37.7956457,-122.3807966],[37.8008518,-122.3752397],[37.8056881,-122.3700471]],SAS=[37.8153174,-122.3584169];
 const SUTRO=toXZ(37.75524,-122.4529);
 const LM=[
- {n:'Golden Gate Bridge',ll:[37.8199,-122.4786],h:227,cap:'towers 227 m',t:1,hot:'about'},
- {n:'Sutro Tower',ll:[37.75524,-122.4529],h:298,cap:'298 m',t:1,hot:'writing'},
- {n:'Twin Peaks',ll:[37.75241,-122.44759],peak:1,t:1,hot:'writing'},
- {n:'Salesforce Tower',ll:[37.78978,-122.39691],h:326,cap:'326 m',t:1,hot:'projects'},
+ {n:'Golden Gate Bridge',ll:[37.8199,-122.4786],h:227,cap:'towers 227 m',r:50000,t:1,hot:'about'},
+ {n:'Sutro Tower',ll:[37.75524,-122.4529],h:298,cap:'298 m',r:50000,t:1,hot:'writing'},
+ {n:'Twin Peaks',ll:[37.75241,-122.44759],peak:1,r:50000,t:1,hot:'writing'},
+ {n:'Salesforce Tower',ll:[37.78978,-122.39691],h:326,cap:'326 m',r:50000,t:1,hot:'projects'},
  {n:'Transamerica Pyramid',ll:[37.79517,-122.40279],h:260,cap:'260 m',t:2,hot:'projects'},
  {n:'Coit Tower',ll:[37.80238,-122.40583],h:64,cap:'Telegraph Hill',t:2,hot:'projects'},
- {n:'Ferry Building',ll:[37.79549,-122.39428],h:75,cap:'clock tower',t:1,hot:'projects'},
- {n:'Bay Bridge',ll:[37.7983,-122.3781],h:160,cap:'west span',t:1,hot:'projects'},
- {n:'Alcatraz',ll:[37.82673,-122.423],h:40,t:1},
+ {n:'Ferry Building',ll:[37.79549,-122.39428],h:75,cap:'clock tower',r:50000,t:1,hot:'projects'},
+ {n:'Bay Bridge',ll:[37.7983,-122.3781],h:160,cap:'west span',r:50000,t:1,hot:'projects'},
+ {n:'Alcatraz',ll:[37.82673,-122.423],h:40,r:50000,t:1},
  {n:'Yerba Buena Island',ll:[37.8112,-122.36588],peak:1,t:2},
  {n:'Treasure Island',ll:[37.82376,-122.37099],t:2},
  {n:'Mount Davidson',ll:[37.73826,-122.4533],peak:1,t:2},
@@ -410,21 +410,22 @@ const LM=[
  {n:'City Hall',ll:[37.77928,-122.41923],h:94,t:2},
  {n:'Chase Center',ll:[37.76803,-122.38772],h:38,cap:'Warriors and Valkyries',t:2},
  {n:'Oracle Park',ll:[37.77865,-122.38958],h:30,t:2},
- {n:'Golden Gate Park',ll:[37.7694,-122.48202],area:1,t:1},
- {n:'Presidio',ll:[37.79892,-122.46618],area:1,t:1},
- {n:'Ocean Beach',ll:[37.75616,-122.51049],area:1,t:1},
- {n:'Lands End',ll:[37.78800,-122.50556],cap:'Coastal Trail',t:1},
+ {n:'Golden Gate Park',ll:[37.7694,-122.48202],area:1,r:34000,t:1},
+ {n:'Presidio',ll:[37.79892,-122.46618],area:1,r:34000,t:1},
+ {n:'Ocean Beach',ll:[37.75616,-122.51049],area:1,r:34000,t:1},
+ {n:'Lands End',ll:[37.78800,-122.50556],cap:'Coastal Trail',r:16000,t:1},
  {n:'Lake Merced',ll:[37.7197,-122.4937],area:1,t:2},
  {n:'San Francisco Bay',ll:[37.812,-122.405],area:1,t:1},
  {n:'Pacific Ocean',ll:[37.79,-122.521],area:1,t:1},
  {n:'Hunters Point Crane',ll:[M.lat0-5574/M.my,M.lon0+6930/M.mx],h:54,cap:'1947',r:7000,t:2},
- {n:'Pier 39',ll:[37.80925,-122.41015],h:14,cap:'sea lions on K-Dock',t:1,hot:'projects'},
+ {n:'Pier 39',ll:[37.80925,-122.41015],h:14,cap:'sea lions on K-Dock',r:12000,t:1,hot:'projects'},
  {n:'SFO',ll:[37.6155,-122.3830],h:10,cap:'San Francisco Intl',t:1,off:1,hot:'contact'},
- {n:'OAK',ll:[37.7175,-122.2230],h:10,cap:'Oakland Intl',t:1,off:1,hot:'contact'},
+ {n:'OAK',ll:[37.7175,-122.2230],h:10,cap:'Oakland Intl',mx:60000,t:1,off:1,hot:'contact'},
  {n:'Richmond–San Rafael Bridge',ll:[37.93508,-122.44486],h:100,cap:'main channel 56 m',t:2,off:1},
  {n:'San Mateo Bridge',ll:[37.58338,-122.25164],h:52,cap:'11.3 km',t:2,off:1},
- {n:'Lombard Street',ll:[37.80210,-122.41882],h:9,cap:'the crooked block',t:1},
- {n:'McLaren Park',ll:[37.7190,-122.4193],area:1,t:1},
+ {n:'Lombard Street',ll:[37.80210,-122.41882],h:9,cap:'the crooked block',r:9000,t:1},
+ {n:'San Francisco',ll:[37.7600,-122.4400],area:1,t:1,mn:34000,pr:30},
+ {n:'McLaren Park',ll:[37.7190,-122.4193],area:1,r:12000,t:1},
  // Golden Gate Park close up, and other things to come across: only while exploring
  ...[['Dutch Windmill',37.77044,-122.509406,38,'1903',5200,1],['Murphy Windmill',37.765003,-122.508697,45,'1908',5200,1],['Portals of the Past',37.770776,-122.482503,11,'a Nob Hill porch, 1906',3000,1],['Bison Paddock',37.76965,-122.49825,8,'since the 1890s',3800,1],
   ['Conservatory of Flowers',37.772615,-122.460224,23,'1879',4500,1],['de Young Museum',37.771498,-122.46872,44,'',3600,2],['Academy of Sciences',37.769827,-122.466092,14,'living roof',3400,2],['Japanese Tea Garden',37.770111,-122.4704,18,'1894',2800,2],['Temple of Music',37.769876,-122.468569,14,'the bandshell, 1900',2200,2],
@@ -436,7 +437,7 @@ const LM=[
  {n:'This is a test',ll:[37.7694,-122.4300],h:170,cap:'Tuesday noon siren, silent since 2019',t:1,hide:1,pr:40},
  // the rest of the bay (only while exploring): r = how far off the label still shows, in metres; peaks are snapped to the
  // terrain's own summit, with the surveyed height in the caption
- ...[['Mount Tamalpais',37.92904,-122.57772,'784 m',70000,1],['Mount Diablo',37.8817,-121.91415,'1,173 m',90000,1],['Angel Island',37.86153,-122.43095,'Mt Livermore, 240 m',26000,1],
+ ...[['Mount Tamalpais',37.92904,-122.57772,'784 m',150000,1],['Mount Diablo',37.8817,-121.91415,'1,173 m',160000,1],['Angel Island',37.86153,-122.43095,'Mt Livermore, 240 m',26000,1],
   ['San Bruno Mountain',37.68741,-122.43553,'401 m',26000,1],['Montara Mountain',37.56138,-122.47769,'579 m',34000,1],['Mission Peak',37.51255,-121.88091,'767 m',40000,1],['Grizzly Peak',37.8821,-122.2336,'535 m',22000,1],
   ['Round Top',37.85015,-122.19261,'Sibley, 537 m',20000,1],['Vollmer Peak',37.88351,-122.22182,'581 m',14000,1],['Las Trampas Peak',37.83332,-122.06454,'557 m',22000,1],['Black Mountain',37.31737,-122.1479,'857 m',34000,1],
   ['Windy Hill',37.36489,-122.2463,'585 m',22000,1],['Big Rock Ridge',38.05919,-122.60429,'575 m',26000,1],['Ring Mountain',37.90993,-122.48581,'185 m',10000,1],['San Pedro Mountain',37.99305,-122.50107,'326 m',14000,1],['Barnabe Mountain',38.02678,-122.71653,'447 m',20000,1],
@@ -448,10 +449,10 @@ const LM=[
   ['Levi’s Stadium',37.40317,-121.96983,59,'Santa Clara',14000],['SAP Center',37.33285,-121.90132,34,'San Jose',9000],['Cow Palace',37.70676,-122.4188,30,'Daly City',8000],['Taco Bell Cantina',37.597185,-122.50375,9,'on the beach, Pacifica',16000],
   ['Al Zampa Bridge',38.0605,-122.2261,125,'Carquinez Strait',22000],['Benicia–Martinez Bridge',38.0415,-122.1255,50,'2.7 km',18000],['Dumbarton Bridge',37.5068,-122.1185,32,'2.6 km',18000],
  ].map(([n,a,o,h,cap,r])=>({n,ll:[a,o],h,cap,r,t:r>=16000?1:2,off:1})),
- ...[['Oakland',37.8088,-122.2620,40000],['Berkeley',37.8680,-122.2790,26000],['San Jose',37.3362,-121.8906,60000],['Richmond',37.9358,-122.3478,24000],['Alameda',37.7652,-122.2416,20000],['Hayward',37.6688,-122.0808,26000],['Fremont',37.5483,-121.9886,30000],
-  ['Walnut Creek',37.9021,-122.0619,24000],['Concord',37.9769,-122.0336,24000],['Vallejo',38.1041,-122.2566,26000],['San Rafael',37.9748,-122.5317,22000],['Sausalito',37.8590,-122.4855,12000],['Tiburon',37.8775,-122.4608,12000],['Mill Valley',37.9060,-122.5450,12000],
-  ['Novato',38.1062,-122.5681,18000],['Palo Alto',37.4443,-122.1599,26000],['Redwood City',37.4863,-122.2325,20000],['San Mateo',37.5630,-122.3253,24000],['Mountain View',37.3894,-122.0832,18000],['Sunnyvale',37.3688,-122.0364,16000],['Half Moon Bay',37.4636,-122.4286,22000],['Pacifica',37.5980,-122.4995,14000],
-  ['San Leandro',37.7249,-122.1561,14000],['Livermore',37.6821,-121.7681,26000],['Martinez',38.0139,-122.1339,12000],['Stinson Beach',37.9010,-122.6440,12000],['Muir Woods',37.8955,-122.5812,10000],['Lake Merritt',37.8046,-122.2564,7000],['San Pablo Bay',38.0500,-122.4200,40000],['Suisun Bay',38.0750,-122.0500,26000],['South Bay',37.5450,-122.1950,30000],
+ ...[['Oakland',37.8088,-122.2620,180000],['Berkeley',37.8680,-122.2790,60000],['San Jose',37.3362,-121.8906,200000],['Richmond',37.9358,-122.3478,60000],['Alameda',37.7652,-122.2416,20000],['Hayward',37.6688,-122.0808,60000],['Fremont',37.5483,-121.9886,150000],
+  ['Walnut Creek',37.9021,-122.0619,60000],['Concord',37.9769,-122.0336,130000],['Vallejo',38.1041,-122.2566,130000],['San Rafael',37.9748,-122.5317,130000],['Sausalito',37.8590,-122.4855,12000],['Tiburon',37.8775,-122.4608,12000],['Mill Valley',37.9060,-122.5450,12000],
+  ['Novato',38.1062,-122.5681,18000],['Palo Alto',37.4443,-122.1599,150000],['Redwood City',37.4863,-122.2325,20000],['San Mateo',37.5630,-122.3253,80000],['Mountain View',37.3894,-122.0832,18000],['Sunnyvale',37.3688,-122.0364,16000],['Half Moon Bay',37.4636,-122.4286,130000],['Pacifica',37.5980,-122.4995,14000],
+  ['San Leandro',37.7249,-122.1561,14000],['Livermore',37.6821,-121.7681,130000],['Martinez',38.0139,-122.1339,12000],['Stinson Beach',37.9010,-122.6440,12000],['Muir Woods',37.8955,-122.5812,10000],['Lake Merritt',37.8046,-122.2564,7000],['San Pablo Bay',38.0500,-122.4200,40000],['Suisun Bay',38.0750,-122.0500,26000],['South Bay',37.5450,-122.1950,30000],
  ].map(([n,a,o,r])=>({n,ll:[a,o],r,area:1,t:1,off:1})),
 ];
 const labEl=document.getElementById('labels');
@@ -1097,7 +1098,7 @@ function stepLocals(t0,dt,put,Nn,eye,room){const t=reduce?17:t0,sea=FORCE==='mav
     // Karl: only real fog counts, and the label sits on the thickest of it. Not when it rains
     let b=0,at=null;for(const q of KSP){const f=fogAt(...q);if(f>b+.04){b=f;at=q}}const real=sunAt==null&&SW.k>.5&&b>.5&&SW.rain<.2,on=FORCE==='karl'||real;KARL.hide=!on;
     if(on){if(!real)at=KSP[0];if(KARL.x!==at[0]){KARL.x=at[0];KARL.z=at[1]}KARL.g=0;KARL.hm=real?Math.max(120,SW.top*.8):190;const h=+new Date().toLocaleString('en-US',{timeZone:'America/Los_Angeles',hour:'numeric',hourCycle:'h23'});capOf(KARL,h>=5&&h<11?'sleeping in':h<15?'not leaving':h<21?'rolling in':'tucking the city in')}
-    MAV.r=big?60000:12000;capOf(MAV,big?`breaking · ${(sea.h/.3048).toFixed(0)} ft swell, ${Math.round(sea.t)} s${FORCE==='mavericks'?' (demo)':''}`:WA.sw.h?`${(WA.sw.h/.3048).toFixed(0)} ft swell · quiet`:'big-wave break');
+    MAV.r=big?16000:12000;capOf(MAV,big?`breaking · ${(sea.h/.3048).toFixed(0)} ft swell, ${Math.round(sea.t)} s${FORCE==='mavericks'?' (demo)':''}`:WA.sw.h?`${(WA.sw.h/.3048).toFixed(0)} ft swell · quiet`:'big-wave break');
     // Tuesday, noon
     const n=new Date(new Date().toLocaleString('en-US',{timeZone:'America/Los_Angeles'})),sec=n.getHours()===12&&n.getDay()===2?n.getMinutes()*60+n.getSeconds():-1;srnA=FORCE==='siren'?t0%60:sec>=0&&sec<90?sec:-1;SRN.hide=srnA<0}
   LC.cars.length=0;for(const q of WHQ)LC.cars.push(q);WHQ.length=0;
@@ -2314,9 +2315,10 @@ function frame(now){
   const proj=(x,y,z)=>{const w=PV[3]*x+PV[7]*y+PV[11]*z+PV[15];if(w<=0)return null;return[((PV[0]*x+PV[4]*y+PV[8]*z+PV[12])/w*.5+.5)*W,(-(PV[1]*x+PV[5]*y+PV[9]*z+PV[13])/w*.5+.5)*Hh]};
   for(const L of LM){const y=L.g*EX+(L.area?20:(L.hm||0)+6),p=proj(L.x,y,L.z);let vis=!!p&&(bVao||L.area)&&!L.hide;
     if(vis&&(p[0]<-80||p[0]>W+80||p[1]<-40||p[1]>Hh+40))vis=false;
-    if(L.r&&vis&&Math.hypot(L.x-eye[0],L.z-eye[2])>L.r)vis=false;
+    if(L.r&&vis&&(free||!L.hot)&&Math.hypot(L.x-eye[0],eye[1]-L.g*EX,L.z-eye[2])>L.r)vis=false;   // height counts: from far up, nothing is near
+    if(L.mx&&free&&D>L.mx)vis=false;                          // gives way to the city's own name
     if(L.t>1&&!L.area&&!L.r&&D>9000)vis=false;                // minor places only up close
-    if(L.area&&(L.t>1?D<4500||D>16000:D<2500))vis=false;      // minor areas at mid range, big areas once off the ground
+    if(L.area&&(L.t>1?D<4500||D>16000:D<(L.mn||2500)))vis=false;      // minor areas at mid range, big areas once off the ground
     if(L.off&&!free&&(L.r||sec!=='contact'))vis=false;
     if(vis&&occ&&!L.area){let blocked=0;for(let q=1;q<24;q++){const u=q/24,px=eye[0]+(L.x-eye[0])*u,py=eye[1]+(y-eye[1])*u,pz=eye[2]+(L.z-eye[2])*u;if(px>X0&&px<X1&&pz>Z0&&pz<Z1&&surf(px,pz)>py+8){blocked=1;break}}L.occ=blocked}
     if(L.occ&&!L.area)vis=false;
