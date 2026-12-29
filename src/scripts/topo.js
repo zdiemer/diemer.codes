@@ -270,19 +270,20 @@ void main(){vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cam-wp)<0.)n=-n;
   o=vec4(fogit(c,wp),al*edgeA(wp.xz));}`,
 ['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','dr','EX']);
 // trees: one low-poly shape, instanced, that each kind bends to its own outline. p = angle (turns), step up the outline (0-1 trunk, 2.. crown);
-// ia = x, z in the tile (0..1), ground (1/4 m); ib = height (1/4 m), kind (0 broadleaf, 1 conifer, 2 palm), a random number
+// ia = x, z in the tile (0..1), ground (1/4 m); ib = height (1/4 m), kind (0 broadleaf, 1 conifer, 2 palm), a random number, how far the crown can
+// reach before it meets a building (1/8 m)
 const TR=prog(`#version 300 es
-in vec2 p;in vec2 ia;in float ig;in vec3 ib;uniform mat4 PV;uniform float EX,keep,rise;uniform vec2 org;out vec3 wp,cl;out float up;
-void main(){int s=int(p.y+.5),k=int(ib.y*255.+.5);float r=ib.z,H=ib.x*63.75*(.94+.12*fract(r*7.3)),W=min(H*.44,3.3+H*.16)*(.85+.3*fract(r*13.7));vec2 o;   // o: out from the trunk, up it
+in vec2 p;in vec2 ia;in float ig;in vec4 ib;uniform mat4 PV;uniform float EX,keep,rise;uniform vec2 org;out vec3 wp,cl;out float up;
+void main(){int s=int(p.y+.5),k=int(ib.y*255.+.5);float r=ib.z,H=ib.x*63.75*(.94+.12*fract(r*7.3)),W=min(H*.44,3.3+H*.16)*(.85+.3*fract(r*13.7)),C=ib.w*31.875;vec2 o;if(k!=2)H=min(H,4.+C*4.5);   // o: out from the trunk, up it
   if(k==2){W=min(3.2,1.2+H*.16);float m=min(1.,.25*H)/H;o=s==0?vec2(.09,0.):s==1?vec2(.07,1.-m):s==2?vec2(.12,1.-1.5*m):s==3?vec2(1.,1.-1.7*m):s==4?vec2(.7,1.-.35*m):vec2(0.,1.);}
   else if(k==1){W*=.78;o=s==0?vec2(.1,0.):s==1?vec2(.1,.2):s==2?vec2(.5,.1):s==3?vec2(1.,.2):s==4?vec2(.55,.58):vec2(0.,1.);}
   else o=s==0?vec2(.09,0.):s==1?vec2(.07,.4):s==2?vec2(.55,.24):s==3?vec2(1.,.5):s==4?vec2(.72,.86):vec2(0.,1.);
   float a=6.2832*(p.x+r),q=smoothstep(0.,.25,keep-fract(r*91.7))*rise;   // thinned with distance: each tree has its turn to shrink away
   if(k==2&&s>1&&s<5)o.x*=mod(floor(p.x*6.+.5),2.)>.5?.3:1.3;   // fronds
   if(s>1&&s<5)o.x*=.86+.28*fract(r*31.+p.x*2.7);
-  up=s<2?-1.:o.y;vec2 xz=org+ia*4000.;
+  o.x=min(o.x*W,C);up=s<2?-1.:o.y;vec2 xz=org+ia*4000.;
   vec3 gn=k==1?vec3(.075,.27,.2):k==2?vec3(.25,.42,.25):mix(vec3(.1,.33,.23),vec3(.21,.41,.26),fract(r*5.1));cl=s<2?vec3(.24,.24,.2):gn*(.84+.32*fract(r*17.9));
-  wp=vec3(xz.x+cos(a)*o.x*W*q,ig*.25*EX+(o.y*H-(s==0?1.5:0.))*q,xz.y+sin(a)*o.x*W*q);gl_Position=q<.01?vec4(2.,2.,2.,1.):PV*vec4(wp,1.);}`,
+  wp=vec3(xz.x+cos(a)*o.x*q,ig*.25*EX+(o.y*H-(s==0?1.5:0.))*q,xz.y+sin(a)*o.x*q);gl_Position=q<.01?vec4(2.,2.,2.,1.):PV*vec4(wp,1.);}`,
 `#version 300 es
 precision highp float;in vec3 wp,cl;in float up;out vec4 o;${COMMON}
 void main(){vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cam-wp)<0.)n=-n;
@@ -719,21 +720,28 @@ const PTR=new Map(),xBtn=document.getElementById('explore'),xLbl=xBtn?.querySele
 const clampF=()=>{free.d=Math.max(70,Math.min(105000,free.d));free.pt=Math.max(8,Math.min(88,free.pt));
   free.tx=Math.max(bnd[0]-6000,Math.min(bnd[2]+6000,free.tx));free.tz=Math.max(bnd[1]-6000,Math.min(bnd[3]+6000,free.tz))};
 const folPos=()=>{if(!fol)return null;if(fol.p){const o=FL.get(fol.p);return o&&[o.dx,o.my??o.dy,o.dz]}if(fol.b){const b=SHIPS.get(fol.b);return b&&b.dx!=null?[b.dx,b.H*.3/EX,b.dz]:null}const v=TV.get(fol.v);return v&&v.cx!=null?[v.cx,v.cy+2,v.cz]:null};
-function follow(f){fol=f;const q=folPos();if(!q){fol=null;return}fol.at=0;
+function follow(f){fol=f;const q=folPos();if(!q){fol=null;return}fol.at=0;free.up=0;
   {const b=f.b&&SHIPS.get(f.b);free.d=Math.min(free.d,b?Math.max(160,Math.min(1500,b.L*4.2)):f.p?900:700);free.pt=b?Math.min(free.pt,24):f.p?Math.min(free.pt,28):Math.max(free.pt,55)}
   // the flight there: zoom, tilt and travel share one clock, and the thing clicked slides from where it was on screen to the middle
   fol.fl={u:0,o:[camS.tx-q[0],camS.ty-q[1],camS.tz-q[2]],d:camS.d,pt:camS.pt,T:Math.min(2.8,1.2+.35*Math.abs(Math.log(camS.d/free.d)))};card()}   // for a bus, looking down into its street
-function unfollow(){if(!fol)return;if(free&&fol.fl&&fol.fl.u<1){free.tx=camS.tx;free.tz=camS.tz;free.d=camS.d;free.pt=camS.pt}fol=null;   // let go mid-flight: stay there
+// letting go leaves the camera exactly where it is. What it looks at was the plane, up in the air; from here on it is the ground behind
+// that, on the same line of sight, so dragging and zooming work on the ground. Where that line leaves the map first, or runs very far,
+// the rest of the height is kept in free.up, and goes as the visitor zooms in.
+const groundAt=(x,z)=>inTile(x,z)?land(x,z):0;
+function unfollow(){if(!fol)return;fol=null;if(free){const h=camS.hd*Math.PI/180,p=camS.pt*Math.PI/180,f=[Math.sin(h)*Math.cos(p),-Math.sin(p),-Math.cos(h)*Math.cos(p)],at=e=>[camS.tx+f[0]*e,camS.ty*EX+f[1]*e,camS.tz+f[2]*e];
+    const gap=e=>{const q=at(e);return q[1]-groundAt(q[0],q[2])*EX};let e=0;
+    for(let i=0;i<60;i++){const g=gap(e);if(g<1)break;const n=e+g/-f[1]*.8,q=at(n);if(camS.d+n>Math.min(40000,camS.d*45)||q[0]<bnd[0]||q[0]>bnd[2]||q[2]<bnd[1]||q[2]>bnd[3])break;e=n}
+    const q=at(e),up=gap(e)/EX;camS.tx=q[0];camS.ty=q[1]/EX;camS.tz=q[2];camS.d+=e;Object.assign(free,{tx:q[0],ty:camS.ty,tz:q[2],d:camS.d,hd:camS.hd,pt:camS.pt,up,pd:camS.d})}
   hlN=0;card()}
 // the card: what the followed thing is and where it is going
 let lmk=null,WIKI=null;   // the landmark whose card is open; what the cards say (tools/topo/wiki.py)
 const cardEl=document.getElementById('card'),OCC=['','Many seats','A few seats','Standing room','Packed','Full'];let hlN=0;
 if(cardEl)cardEl.querySelector('button').onclick=()=>{lmk=null;fol?unfollow():card()};
 fetch('/topo/wiki.json').then(r=>r.ok?r.json():null).then(d=>{WIKI=d}).catch(()=>{});
-const landmarkAt=(x,y)=>{if(!WIKI||!free)return null;   // landmark cards open only while exploring the whole map
+const landmarkAt=(x,y)=>{if(!free)return null;const w=wildAt(x,y);if(w||!WIKI)return w;   // landmark cards open only while exploring the whole map
   const p=coarse?9:3;return LM.find(L=>L.vis&&L.r_&&WIKI[L.n]&&x>L.r_[0]-p&&x<L.r_[2]+p&&y>L.r_[1]-p&&y<L.r_[3]+p)||null};
 function openLandmark(L){if(fol)unfollow();lmk=L;card()}
-function landmarkCard(){const w=WIKI[lmk.n];hlN=0;document.body.classList.add('following');
+function landmarkCard(){if(lmk.wild){wildCard(lmk);return}const w=WIKI[lmk.n];hlN=0;document.body.classList.add('following');
   cardEl.querySelector('div').innerHTML=`${w.i?`<img src="/topo/wiki/${esc(w.i)}" width="520" height="292" alt="">`:''}<b>${esc(lmk.n)}</b><p>${esc(w.t)}</p><small><a href="${esc(w.u)}" target="_blank" rel="noopener">${esc(w.n)} on Wikipedia</a> (CC BY-SA 4.0)${w.i?`<br>Photo: <a href="${esc(w.s)}" target="_blank" rel="noopener">${esc(w.by)}</a>, ${esc(w.l)}`:''}</small>`;
   cardEl.hidden=false;cardEl.scrollTop=0}
 function card(){if(!cardEl)return;if(fol)lmk=null;if(lmk){landmarkCard();return}let h='',o=fol&&(fol.p?FL.get(fol.p):fol.b?SHIPS.get(fol.b):TV.get(fol.v));document.body.classList.toggle('following',!!o);if(!o){cardEl.hidden=true;return}
@@ -760,7 +768,7 @@ function enterExplore(){if(free||!camS)return;if(lmk){lmk=null;card()}free={tx:c
   const el=document.documentElement;if(el.requestFullscreen&&!document.fullscreenElement)el.requestFullscreen({navigationUI:'hide'}).catch(()=>{})}
 function exitExplore(){if(!free)return;lmk=null;fol?unfollow():card();free=null;PTR.clear();document.body.classList.remove('explore');dispatchEvent(new Event('scroll'));xBtn.setAttribute('aria-pressed','false');xLbl.textContent='Explore the map';
   if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}
-if(import.meta.env.DEV)window.__topo={xz:toXZ,get ROADS(){return ROADS},traffic:v=>{trHide=!v},get slow(){return trK.length},get carF(){return CARS.filter(c=>c.f<1).length},chxz:CH0,bikes:v=>{bkHide=!v},trees:v=>{trHid=!v},get trN(){return[trDrawn,[...TRT.values()].filter(T=>T.vao).length,TRT.size,trBusy]},get BIKES(){return BIKES},WX,land,rb:()=>[rbN,rbT.length,!!stVao],goto:o=>{if(!free)enterExplore();Object.assign(free,o);Object.assign(camS,o)},live:v=>live=v,tod:v=>{TEL.fill(v)},get TV(){return TV},get FL(){return FL},get SHIPS(){return SHIPS},hits:b=>hits(b.dx,b.dz,b.dh,b.L,b.W),get near(){return near},get CARS(){return CARS},follow:f=>follow(f),get cam(){return{...camS}},get QK(){return QK},get ECB(){return ECB},folPos:()=>folPos()};   // dev only: put the camera somewhere for a screenshot
+if(import.meta.env.DEV)window.__topo={xz:toXZ,get ROADS(){return ROADS},traffic:v=>{trHide=!v},get slow(){return trK.length},get carF(){return CARS.filter(c=>c.f<1).length},chxz:CH0,bikes:v=>{bkHide=!v},trees:v=>{trHid=!v},get WILD(){return WILD},get trN(){return[trDrawn,[...TRT.values()].filter(T=>T.vao).length,TRT.size,trBusy]},get BIKES(){return BIKES},WX,land,rb:()=>[rbN,rbT.length,!!stVao],goto:o=>{if(!free)enterExplore();Object.assign(free,{up:0},o);Object.assign(camS,o)},unfollow:()=>unfollow(),get eye(){return dbgEye},get free(){return{...free}},get bnd(){return bnd},live:v=>live=v,tod:v=>{TEL.fill(v)},get TV(){return TV},get FL(){return FL},get SHIPS(){return SHIPS},hits:b=>hits(b.dx,b.dz,b.dh,b.L,b.W),get near(){return near},get CARS(){return CARS},follow:f=>follow(f),get cam(){return{...camS}},get QK(){return QK},get ECB(){return ECB},folPos:()=>folPos()};   // dev only: put the camera somewhere for a screenshot
 if(xBtn){xBtn.hidden=false;xBtn.onclick=()=>free?exitExplore():enterExplore()}
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&free)exitExplore()});
 addEventListener('keydown',e=>{if(!free)return;const k=e.key,st=e.shiftKey?240:90;
@@ -812,7 +820,7 @@ const SEE={christmas:[37.7958,-122.3975,322,13,1900],newyear:[37.7975,-122.3890,
 function preview(k){setShow(k);const night=['christmas','newyear','july4','giants','lunar','pride','halloween'].includes(k),noon=['fleet','420','breakers'].includes(k);if(k==='fleet')jtS=true;if(k==='halloween')[SEE.halloween,SEE.eye]=[SEE.eye,SEE.halloween];live=night||noon?false:live0;TEL.splice(0,TEL.length,...(night?TEL0.map(()=>-13):noon?TEL0.map(()=>34):TEL0));
   showLive();
   HOL=holiday(Date.now());HRT=-99;pollGame().then(()=>{if(k==='giants')HRT=performance.now()/1000+1});pollCity();
-  const v=SEE[k];if(v){if(!free)enterExplore();if(free){unfollow();const[tx,tz]=toXZ(v[0],v[1]);Object.assign(free,{tx,tz,hd:v[2],pt:v[3],d:v[4]})}}else if(free)exitExplore();
+  const v=SEE[k];if(v){if(!free)enterExplore();if(free){unfollow();const[tx,tz]=toXZ(v[0],v[1]);Object.assign(free,{tx,tz,hd:v[2],pt:v[3],d:v[4],up:0})}}else if(free)exitExplore();
   document.querySelectorAll('#shows button').forEach(b=>b.setAttribute('aria-pressed',String(b.value===k)))}
 if(PREVIEW){const n=document.createElement('nav');n.id='shows';n.setAttribute('aria-label','Preview map events');for(const[k,l]of SHOWN){const b=document.createElement('button');b.type='button';b.value=k;b.textContent=l;b.onclick=()=>preview(k);n.append(b)}document.body.append(n)}
 const EC=[[37.79462,-122.39975],[37.79495,-122.39815],[37.79518,-122.39668],[37.79545,-122.39590]].map(q=>toXZ(...q)),ECB=[];
@@ -906,6 +914,37 @@ const bikeAt=(x,z,M)=>{if(!bikesOn()||bkHide)return'';let b=null,bd=18;
   for(const q of BIKES){const y=q.g*EX+11,w=M[3]*q.x+M[7]*y+M[11]*q.z+M[15];if(w<=0||w>BKD)continue;const d=Math.hypot(((M[0]*q.x+M[4]*y+M[8]*q.z+M[12])/w+1)/2*W-ms.sx,(1-(M[1]*q.x+M[5]*y+M[9]*q.z+M[13])/w)/2*Hh-ms.sy);if(d<bd){b=q;bd=d}}
   if(!b){bd=14;for(const q of BIKES){const d=Math.hypot(q.x-x,q.z-z);if(d<bd){b=q;bd=d}}}
   return b?`<br>Bike share · <b>${b.n||'no'}</b> bike${b.n===1?'':'s'}${b.e?`, ${b.e} electric`:''}<br><small>${esc(b.name)}</small>`:''};
+// wildlife: recent sightings from iNaturalist (wildlife.mjs), the way old simulation games showed what was going on: the patch of ground
+// lit up as map tiles, as wide as the sighting's place is uncertain, with a framed picture of the animal over it. Only while exploring
+// and close in; as many as fit, one of a kind to a view, and a click tells the rest.
+const WLD=coarse?3000:4500,WLN=coarse?5:12;let WILD=[],wlAt=0,wlBusy=false,wlN=0,wlT=0,wlKey='';const wlVao=gl.createVertexArray(),wlBuf=gl.createBuffer();
+gl.bindVertexArray(wlVao);gl.bindBuffer(gl.ARRAY_BUFFER,wlBuf);{const l=gl.getAttribLocation(LN.p,'a');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.FLOAT,false,0,0)}
+const wildOn=()=>!!free&&camS.d<WLD&&!fol,wildPic=(w,s)=>`https://inaturalist-open-data.s3.amazonaws.com/photos/${+w.ph}/${s}.${esc(w.ext)}`;
+const wildWhen=s=>{const d=Math.round((Date.parse(new Date().toLocaleDateString('en-CA',{timeZone:'America/Los_Angeles'}))-Date.parse(s))/864e5);return d<1?'today':d<2?'yesterday':d<14?d+' days ago':new Date(s+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'})};
+async function pollWild(){if(wlBusy||document.hidden||!wildOn()||Date.now()-wlAt<(WILD.length?36e5:12e4))return;wlBusy=true;wlAt=Date.now();
+  try{const r=await fetch('/wildlife.json');if(r.ok){const d=await r.json();for(const w of WILD)w.el?.remove();if(Date.now()/1000-d.at<3*86400)WILD=d.w.map(([la,lo,r,n,sci,gr,on,ph,ext,by,lic,id])=>{const[x,z]=toXZ(la,lo);
+    return{wild:1,x,z,r:Math.max(28,Math.min(150,r)),n,sci,on,ph,ext,by,lic,id,g:Math.max(0,land(x,z)),pr:(gr==='Aves'?0:6)+Math.max(0,6-(Date.now()-Date.parse(on))/864e5*.4),vis:0,want:0}});else WILD=[]}}catch(e){}wlBusy=false}
+// which to show: called once the map's own labels have their places, with what tells whether a box is free
+let wlUi=[],wlUt=0;
+function placeWild(proj,free_,placed){const on=wildOn(),Q=[],kinds=new Set();if(!on&&!wlKey)return;
+  if(on){const n=performance.now();if(n-wlUt>500){wlUt=n;wlUi=[hudEl,xBtn,lmk&&cardEl].filter(Boolean).map(e=>{const b=e.getBoundingClientRect();return[b.left,b.top,b.right,b.bottom]}).filter(b=>b[2]>b[0])}placed.push(...wlUi)}   // nor under the readouts, the button or an open card
+  for(const w of WILD){w.want=0;if(!on||w.bad||Math.abs(w.x-camS.tx)>WLD*2||Math.abs(w.z-camS.tz)>WLD*2)continue;const p=proj(w.x,w.g*EX,w.z);if(!p||p[0]<40||p[0]>W-40||p[1]<120||p[1]>Hh-20)continue;
+    Q.push([w.pr+(w.vis?9:0)+(lmk===w?99:0)-Math.hypot(w.x-camS.tx,w.z-camS.tz)/camS.d*4,w,p])}
+  Q.sort((a,b)=>b[0]-a[0]);let n=0;for(const[,w,p]of Q){if(n>=WLN)break;if(kinds.has(w.n))continue;const r=[p[0]-36,p[1]-114,p[0]+36,p[1]-12];if(!free_([r[0]-5,r[1]-4,r[2]+5,r[3]+4]))continue;placed.push(r);kinds.add(w.n);n++;w.want=1;w.r_=r;
+    if(!w.el){const e=w.el=document.createElement('div');e.className='wl';e.innerHTML=`<span><img width="58" height="58" alt=""><small>${esc(w.n)}</small></span>`;const g=e.querySelector('img');g.onerror=()=>{w.bad=1};g.src=wildPic(w,'small');labEl.appendChild(e);e.offsetWidth}
+    w.el.style.transform=`translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px)`}
+  let key=EX.toFixed(3);for(const w of WILD){if(w.want!==w.vis){w.vis=w.want;w.el.style.opacity=w.want;if(!w.want){const e=w.el;w.el=null;setTimeout(()=>e.remove(),400)}}if(w.vis)key+=w.id+(lmk===w?'!':'')+','}
+  if(!on)key='';if(key===wlKey)return;wlKey=key;const V=[],Ls=[];   // the lit tiles, draped over the ground
+  for(const w of WILD)if(w.vis){const N=6,s=w.r*2/N,k=lmk===w?1.5:1,q=(i,j,al)=>{const x=w.x-w.r+i*s,z=w.z-w.r+j*s;return[x,Math.max(0,land(x,z))+(coarse?5:2.5)/EX,z,al]};
+    for(let i=0;i<N;i++)for(let j=0;j<N;j++){const al=((i+j)&1?.2:.34)*k,a=q(i,j,al),b=q(i+1,j,al),c=q(i,j+1,al),d=q(i+1,j+1,al);V.push(...a,...c,...b,...b,...c,...d)}
+    for(let i=0;i<N;i++)for(const[a,b]of[[q(i,0,1),q(i+1,0,1)],[q(i,N,1),q(i+1,N,1)],[q(0,i,1),q(0,i+1,1)],[q(N,i,1),q(N,i+1,1)]])Ls.push(...a,...b)}
+  wlT=V.length/4;for(const v of Ls)V.push(v);wlN=V.length/4;gl.bindVertexArray(null);gl.bindBuffer(gl.ARRAY_BUFFER,wlBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(V),gl.DYNAMIC_DRAW)}
+function drawWild(t,Nn,setC){if(!wlN||!wildOn())return;gl.useProgram(LN.p);setC(LN.U);gl.bindVertexArray(wlVao);gl.uniform1f(LN.U.lift,0);gl.uniform1f(LN.U.ef,0);gl.uniform1f(LN.U.bl,0);gl.uniform1f(LN.U.fd,0);
+  gl.uniform3f(LN.U.col,1,.86,.3);gl.uniform1f(LN.U.am,reduce?1:.88+.12*Math.sin(t*2.6));gl.drawArrays(gl.TRIANGLES,0,wlT);gl.uniform1f(LN.U.am,1);gl.drawArrays(gl.LINES,wlT,wlN-wlT)}
+const wildAt=(x,y)=>WILD.find(w=>w.vis&&w.r_&&x>w.r_[0]&&x<w.r_[2]&&y>w.r_[1]&&y<w.r_[3]+10)||null;
+function wildCard(w){document.body.classList.add('following');hlN=0;const u='https://www.inaturalist.org/observations/'+ +w.id;
+  cardEl.querySelector('div').innerHTML=`<img class="wild" src="${wildPic(w,'medium')}" alt="${esc(w.n)}"><b>${esc(w.n)}</b>${w.sci!==w.n?`<p><em>${esc(w.sci)}</em></p>`:''}<p>Seen ${wildWhen(w.on)}</p><small><a href="${u}" target="_blank" rel="noopener">This sighting on iNaturalist</a><br>Photo: ${esc(w.by)}, ${esc(w.lic)}</small>`;
+  cardEl.hidden=false;cardEl.scrollTop=0}
 // freeway traffic: Caltrans sensors' measured speeds, about a quarter of an hour old. A freeway that is moving looks as it always
 // has; below 50 mph it turns orange, below 35 red, and the cars there slow down to match (tools/topo/traffic.py, traffic.mjs)
 let trHide=false,TRF=null,TRt='',trQ=[[0,0],[0,0]],trK=[],trEX=0;const SLOW=new Map(),tfVao=gl.createVertexArray(),tfBuf=gl.createBuffer();
@@ -968,7 +1007,7 @@ async function pollGame(){let wait=18e5;if(!document.hidden){const g=await fetch
 async function pollCity(){if(document.hidden)return;const[al,air]=await Promise.all([fetchAlerts(),fetchAir()]);
   const a=document.getElementById('alert');if(a&&al){a.hidden=!al.length;a.textContent=al[0]||'';a.title=al.length>1?'Also: '+al.slice(1).join(', '):'Forecast and details at weather.gov'}
   if(air){WX.sk=sm(90,260,air.aqi);const e=document.getElementById('aqi');if(e)e.textContent=air.label}}
-regionReady.then(()=>{setTimeout(pollTraffic,coarse?6000:2500);setInterval(pollTraffic,300000);let rdAt=0;setInterval(()=>{if(free&&!document.hidden&&Date.now()-rdAt>300000){rdAt=Date.now();pollRoads()}},2000);setInterval(pollBikes,2000);pollQuakes();setInterval(pollQuakes,120000);pollGame();pollCity();setInterval(pollCity,300000)});
+regionReady.then(()=>{setTimeout(pollTraffic,coarse?6000:2500);setInterval(pollTraffic,300000);let rdAt=0;setInterval(()=>{if(free&&!document.hidden&&Date.now()-rdAt>300000){rdAt=Date.now();pollRoads()}},2000);setInterval(pollBikes,2000);setInterval(pollWild,2000);pollQuakes();setInterval(pollQuakes,120000);pollGame();pollCity();setInterval(pollCity,300000)});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){pollQuakes();pollCity()}});
 // ---------- buildings ----------
 // ---------- the rest of the Bay Area: terrain, main roads, buildings 8 m and up ----------
@@ -1130,17 +1169,18 @@ const TRD=coarse?3200:6500,TRF0=coarse?700:1700,TRT=new Map();let trBusy=false,t
 const trMesh=(()=>{const a=[],ring=(n,s0,s1)=>{for(let i=0;i<n;i++){const u=i/n,v=(i+1)/n;if(s1===5)a.push(u,s0,v,s0,u,5);else a.push(u,s0,v,s0,v,s1,u,s0,v,s1,u,s1)}};
   ring(3,0,1);for(const s of[2,3,4])ring(6,s,s+1);const n=a.length/2;ring(4,2,3);ring(4,3,5);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(a),gl.STATIC_DRAW);return{b,n,far:a.length/2-n}})();
 const trL=['p','ia','ig','ib'].map(n=>gl.getAttribLocation(TR.p,n));
-async function buildCanopy(){const r=await fetch('/topo/canopy.gz');if(!r.ok)return;const u=await gunz(r),[nx,nz,c,n]=new Uint16Array(u.buffer.slice(u.byteOffset,u.byteOffset+8));
+async function buildCanopy(){const r=await fetch('/topo/canopy.gz?2');if(!r.ok)return;const u=await gunz(r),[nx,nz,c,n]=new Uint16Array(u.buffer.slice(u.byteOffset,u.byteOffset+8));
   for(let k=0;k<n;k++)TRT.set(u[8+k*2]+'_'+u[9+k*2],{x:RG.x0+u[8+k*2]*4000,z:RG.z0+u[9+k*2]*4000,vao:null,busy:false});
   gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,caTex);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,nx,nz,0,gl.RED,gl.UNSIGNED_BYTE,u.subarray(8+n*2));gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);gl.activeTexture(gl.TEXTURE0);
   CAN=[RG.x0,RG.z0,1/(nx*c),1/(nz*c)]}
-async function loadTrees(k,T){trBusy=true;T.busy=true;try{const r=await fetch('/topo/trees/'+k+'.gz');if(!r.ok)throw 0;
+// ?2: the files' format, so a copy cached from before a change is not read as the new one
+async function loadTrees(k,T){trBusy=true;T.busy=true;try{const r=await fetch('/topo/trees/'+k+'.gz?2');if(!r.ok)throw 0;
     const u=await gunz(r),n=u[0]*100,s=4000/n,nb=n*n>>3,BL=[...Array(64)].map(()=>[]);let q=0;for(let i=1;i<=nb;i++){let b=u[i];while(b){q++;b&=b-1}}
-    const hp=1+nb,op=hp+q,X=new Uint16Array(q),Z=new Uint16Array(q);let e=0;
+    const hp=1+nb,op=hp+q,rp=op+(q+1>>1),X=new Uint16Array(q),Z=new Uint16Array(q);let e=0;
     for(let i=0;i<nb;i++){const b=u[i+1];if(b)for(let m=0;m<8;m++)if(b>>m&1){const c=i*8+m,o=u[op+(e>>1)]>>((e&1)*4)&15,x=(c%n+((o&3)+.5)/4)*s,z=((c/n|0)+((o>>2)+.5)/4)*s;X[e]=x*16.383;Z[e]=z*16.383;BL[(z/500|0)*8+(x/500|0)].push(e++)}}
     const D=new DataView(new ArrayBuffer(q*10));T.b=[];let w=0,last=performance.now();
     for(let j=0;j<64;j++){const L=BL[j];if(!L.length)continue;let lo=1e9,hi=0;const B={s:w,n:L.length,x:T.x+(j&7)*500,z:T.z+(j>>3)*500};
-      for(const i of L){const g=land(T.x+X[i]/16.383,T.z+Z[i]/16.383),h=u[hp+i],a=w++*10;lo=Math.min(lo,g);hi=Math.max(hi,g);D.setUint16(a,X[i],true);D.setUint16(a+2,Z[i],true);D.setInt16(a+4,Math.round(g*4),true);D.setUint8(a+6,Math.min(255,((h&63)+2)*4));D.setUint8(a+7,h>>6);D.setUint8(a+8,(Math.imul(X[i]*7919+Z[i],2654435761)>>>24))}
+      for(const i of L){const g=land(T.x+X[i]/16.383,T.z+Z[i]/16.383),h=u[hp+i],a=w++*10;lo=Math.min(lo,g);hi=Math.max(hi,g);D.setUint16(a,X[i],true);D.setUint16(a+2,Z[i],true);D.setInt16(a+4,Math.round(g*4),true);D.setUint8(a+6,Math.min(255,((h&63)+2)*4));D.setUint8(a+7,h>>6);D.setUint8(a+8,(Math.imul(X[i]*7919+Z[i],2654435761)>>>24));const m=(u[rp+(i>>1)]??255)>>((i&1)*4)&15;D.setUint8(a+9,8*(m>8?m*2-12:m/2))}
       B.lo=lo;B.hi=hi;T.b.push(B);if(performance.now()-last>8){await new Promise(r=>setTimeout(r));last=performance.now()}}
     T.buf=gl.createBuffer();T.vao=gl.createVertexArray();gl.bindVertexArray(T.vao);gl.bindBuffer(gl.ARRAY_BUFFER,trMesh.b);gl.enableVertexAttribArray(trL[0]);gl.vertexAttribPointer(trL[0],2,gl.FLOAT,false,0,0);
     gl.bindBuffer(gl.ARRAY_BUFFER,T.buf);gl.bufferData(gl.ARRAY_BUFFER,D.buffer,gl.STATIC_DRAW);for(const l of trL.slice(1)){gl.enableVertexAttribArray(l);gl.vertexAttribDivisor(l,1)}T.t0=performance.now()/1000}
@@ -1151,7 +1191,7 @@ function drawTrees(t,eye,setC,off){stepTrees(eye);trDrawn=0;if(trHid)return;let 
   for(const T of TRT.values()){if(!T.vao||trGap(T,4000,eye[0],eye[2])>TRD)continue;if(!on){on=true;gl.useProgram(TR.p);setC(TR.U)}
     gl.bindVertexArray(T.vao);gl.bindBuffer(gl.ARRAY_BUFFER,T.buf);gl.uniform2f(TR.U.org,T.x,T.z);gl.uniform1f(TR.U.rise,reduce?1:sm(0,1.2,t-T.t0));
     for(const B of T.b){const d=Math.hypot(trGap(B,500,eye[0],eye[2]),Math.max(0,eye[1]-B.hi*EX));if(d>TRD||off(B.x-15,B.z-15,530,B.hi*EX+60))continue;
-      const o=B.s*10;gl.vertexAttribPointer(trL[1],2,gl.UNSIGNED_SHORT,true,10,o);gl.vertexAttribPointer(trL[2],1,gl.SHORT,false,10,o+4);gl.vertexAttribPointer(trL[3],3,gl.UNSIGNED_BYTE,true,10,o+6);
+      const o=B.s*10;gl.vertexAttribPointer(trL[1],2,gl.UNSIGNED_SHORT,true,10,o);gl.vertexAttribPointer(trL[2],1,gl.SHORT,false,10,o+4);gl.vertexAttribPointer(trL[3],4,gl.UNSIGNED_BYTE,true,10,o+6);
       gl.uniform1f(TR.U.keep,1.25*Math.min(1,Math.pow(TRF0/Math.max(d,1),1.1))*(1-sm(TRD*.7,TRD,d)));const far=d>(coarse?350:900);gl.drawArraysInstanced(gl.TRIANGLES,far?trMesh.n:0,far?trMesh.far:trMesh.n,B.n);trDrawn+=B.n}}}
 // ---------- streets: every road in the region, motorway to residential (tools/topo/streets.py) ----------
 // line strips with primitive restart, one vertex per point (long segments split so they follow the terrain); a = x, y, z, alpha
@@ -1894,10 +1934,10 @@ function flyTo(f,t){const e=Math.min(30,Math.max(0,t-f.t0));if(f.gnd){const q=Ma
   if(Math.abs(w)>1e-4){x+=v/w*(Math.cos(f.trk)-Math.cos(h));z-=v/w*(Math.sin(h)-Math.sin(f.trk))}else{x+=Math.sin(h)*v*a;z-=Math.cos(h)*v*a}
   const sx=Math.sin(h)*v,sz=-Math.cos(h)*v;return[x+sx*(e-a),Math.max(f.y+f.vy*Math.min(e,20),0),z+sz*(e-a),sx,f.vy,sz,h]}
 function planeAt(sx,sy){let best=null,bd=26;for(const o of FL.values()){if(!o.vis)continue;const d=Math.hypot(o.sx-sx,o.sy-sy);if(d<bd){bd=d;best=o}}return best}
-let camS=null,lastOcc=0,on=-1,tod=0,dens=.6,lastBg='',pf=0,elS=null,azS=0,sky={day:1,night:0,warm:0,k:1};
+let dbgEye=null,camS=null,fogD=0,lastOcc=0,on=-1,tod=0,dens=.6,lastBg='',pf=0,elS=null,azS=0,sky={day:1,night:0,warm:0,k:1};
 function frame(now){
   const t=now/1000,dt=Math.min(.05,pf?(now-pf)/1000:.016);pf=now;EX+=(exT-EX)*.08;
-  const sf=shotAt();if(free)free.ty=free.tx>X0&&free.tx<X1&&free.tz>Z0&&free.tz<Z1?land(free.tx,free.tz):0;{const q=folPos();if(fol&&!q)unfollow();if(q){free.tx=q[0];free.ty=q[1];free.tz=q[2];if(now-(fol.at||0)>1000){fol.at=now;card()}}}
+  const sf=shotAt();{const q=folPos();if(fol&&!q)unfollow();if(free){if(free.up&&free.d<free.pd)free.up*=free.d/free.pd;free.pd=free.d;free.ty=groundAt(free.tx,free.tz)+(free.up||0)}if(q){free.tx=q[0];free.ty=q[1];free.tz=q[2];if(now-(fol.at||0)>1000){fol.at=now;card()}}}
   const target=free||lerpShot(sf);
   {const i=Math.min(TOD.length-2,Math.floor(sf)),u=sf-i;const tt=TOD[i]+(TOD[i+1]-TOD[i])*u,dd=FOGD[i]+(FOGD[i+1]-FOGD[i])*u;tod+=(tt-tod)*(reduce?1:.05);dens+=(dd-dens)*(reduce?1:.03)}
   // the sun: real (live) or scripted by section (tour); eased so a switch between them glides
@@ -1922,7 +1962,7 @@ function frame(now){
   const fwd=[Math.sin(hd)*Math.cos(pt),-Math.sin(pt),-Math.cos(hd)*Math.cos(pt)];
   const tgt=[camS.tx,camS.ty*EX,camS.tz];let eye=[tgt[0]-fwd[0]*camS.d,tgt[1]-fwd[1]*camS.d,tgt[2]-fwd[2]*camS.d];
   eye[1]=Math.max(eye[1],free?surf(eye[0],eye[2])+18:land(eye[0],eye[2])*EX+60);   // exploring: stay above the roofs, not just the ground
-  cur={d:camS.d};
+  cur={d:camS.d};if(import.meta.env.DEV)dbgEye=[...eye,camS.hd,camS.pt];
   // view basis
   let zA=[-fwd[0],-fwd[1],-fwd[2]];const up=Math.abs(fwd[1])>.995?[Math.sin(hd),0,-Math.cos(hd)]:[0,1,0];
   let xA=[up[1]*zA[2]-up[2]*zA[1],up[2]*zA[0]-up[0]*zA[2],up[0]*zA[1]-up[1]*zA[0]];let l=Math.hypot(...xA);xA=xA.map(v=>v/l);
@@ -1941,7 +1981,7 @@ function frame(now){
     pres+=((found?1:0)-pres)*.12;
     cv.style.cursor='';const hp=coarse?null:planeAt(ms.sx,ms.sy),hv=hp||coarse?null:transitAt(ms.sx,ms.sy);
     const hb=hp||hv||coarse?null:boatAt(ms.sx,ms.sy);
-    const hl=coarse?null:landmarkAt(ms.sx,ms.sy);if(hl!==frame.hl){frame.hl?.el.classList.remove('over');hl?.el.classList.add('over');frame.hl=hl}
+    const hl=coarse?null:landmarkAt(ms.sx,ms.sy);if(hl!==frame.hl){frame.hl?.el?.classList.remove('over');hl?.el?.classList.add('over');frame.hl=hl}
     if(hl){cv.style.cursor='pointer';ring.style.opacity=0}
     else if(hb){cv.style.cursor=free?'pointer':'';rl.innerHTML=boatInfo(hb);ring.style.opacity=1;ring.style.transform=`translate(${hb.sx}px,${hb.sy}px)`}
     else if(hv){cv.style.cursor=free?'pointer':'';rl.innerHTML=transitInfo(hv);ring.style.opacity=1;ring.style.transform=`translate(${hv.sx}px,${hv.sy}px)`}
@@ -1954,7 +1994,8 @@ function frame(now){
   }else{pres+=(0-pres)*.08;ring.style.opacity=0}
   // draw
   gl.clearColor(...bg,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
-  const hzK=Math.min(.7,SW.hz),skK=SW.sk*.6,fogR=[camS.d*(1.05-.45*hzK)*(1-skK),(camS.d*2.9+3000)*(1-.55*hzK)*(1-skK*.75)],ct=t-clkT,fo=camS.fo;
+  fogD=reduce||!fogD?camS.d:Math.exp(Math.log(fogD)+Math.log(camS.d/fogD)*.12);   // eased, as letting go of a plane changes the distance at once
+  const hzK=Math.min(.7,SW.hz),skK=SW.sk*.6,fogR=[fogD*(1.05-.45*hzK)*(1-skK),(fogD*2.9+3000)*(1-.55*hzK)*(1-skK*.75)],ct=t-clkT,fo=camS.fo;
   const setC=(U)=>{gl.uniformMatrix4fv(U.PV,false,PV);gl.uniform3f(U.cam,...eye);gl.uniform3f(U.bg,...bg);gl.uniform2f(U.fogR,...fogR);gl.uniform4f(U.bnd,...bnd);
     gl.uniform4f(U.hit,hit[0],hit[1],camS.d*.035,pres);gl.uniform4f(U.clk,clk[0],clk[1],reduce||ct>4?-1:ct,clk[3]);
     gl.uniform4f(U.foc,fo?fo.xz[0]:0,fo?fo.xz[1]:0,fo?fo.r:1,fo?fo.w:0);gl.uniform1f(U.EX,EX);gl.uniform1f(U.tim,reduce?0:t);
@@ -2044,7 +2085,7 @@ function frame(now){
     gl.uniform1f(LN.U.ef,RG?1:-1);gl.uniform3f(LN.U.col,.95,.99,.98);gl.drawArrays(gl.LINES,chCoast,chRw)}
   if(aeN){gl.bindVertexArray(aeVao);gl.uniform1f(LN.U.ef,1);gl.uniform1f(LN.U.fd,30000);gl.uniform3f(LN.U.col,.85,.93,.9);gl.uniform1f(LN.U.am,1);gl.drawArrays(gl.LINES,0,aeN);gl.uniform1f(LN.U.fd,0)}
   gl.uniform1f(LN.U.ef,0);
-  drawEvents(t,Nn,setC);drawBats(Nn,setC);drawTraffic(Nn,setC);drawBikes(Nn,setC);
+  drawEvents(t,Nn,setC);drawBats(Nn,setC);drawTraffic(Nn,setC);drawWild(t,Nn,setC);drawBikes(Nn,setC);
   if(hlN&&fol){gl.useProgram(LN.p);setC(LN.U);gl.bindVertexArray(hlVao);gl.uniform1f(LN.U.lift,0);gl.uniform1f(LN.U.ef,0);gl.uniform1f(LN.U.fd,0);gl.uniform1f(LN.U.bl,0);gl.uniform3f(LN.U.col,...hlCol);gl.uniform1f(LN.U.am,.8);
     // lines are one pixel wide in WebGL: draw it a few times, each a pixel over
     for(const[ox,oy]of[[0,0],[1,0],[-1,0],[0,1],[0,-1]]){const M=PV.slice(),kx=ox*2/cv.width*1.2,ky=oy*2/cv.height*1.2;for(let c=0;c<4;c++){M[c*4]+=kx*M[c*4+3];M[c*4+1]+=ky*M[c*4+3]}gl.uniformMatrix4fv(LN.U.PV,false,M);gl.drawArrays(gl.LINES,0,hlN)}
@@ -2109,6 +2150,7 @@ function frame(now){
     if(c.L){c.L.want=1;c.L.r_=r;c.L.el.style.transform=`translate(${c.x.toFixed(1)}px,${c.y.toFixed(1)}px)`}else{nP++;c.o.want=1;c.o.el.style.transform=`translate(${c.x.toFixed(1)}px,${c.y.toFixed(1)}px)`}}
   for(const L of LM)if(L.want!==L.vis){L.el.style.opacity=L.want;L.vis=L.want}
   for(const o of FL.values())if(o.el&&o.want!==o.lv){o.el.style.opacity=o.want;o.lv=o.want}
+  placeWild(proj,free_,placed);
   // hud
   const[la,lo]=toLL(camS.tx,camS.tz);hudLL.textContent=`${la.toFixed(4)}° N · ${(-lo).toFixed(4)}° W`;hudAlt.textContent=(eye[1]/1000).toFixed(1)+' km';
   if(live){const s2=SFT.format(new Date());if(clockEl.textContent!==s2)clockEl.textContent=s2}else{const m=Math.round(15.5*60+tod*345);clockEl.textContent=`${m/60|0}:${String(m%60).padStart(2,'0')}`}

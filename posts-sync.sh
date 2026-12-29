@@ -29,6 +29,8 @@ while :; do
   if [ $((n % (900 / EVERY))) -eq 0 ]; then node updated.mjs "$SITE/data/updated.json" /run/deploy-key/github-token || { log 'no update times this round'; n=$((900 / EVERY - 10)); }; fi   # refused: again in five minutes
   # bike share docks: every two minutes
   if [ $((n % (120 / EVERY))) -eq 0 ]; then node bikes.mjs "$SITE/data/bikes.json" || true; fi
+  # wildlife sightings: every three hours, and not waited for, since it asks one page a second at most
+  if [ $((n % (10800 / EVERY))) -eq 0 ]; then node wildlife.mjs "$SITE/data/wildlife.json" & fi
   # freeway speeds, incidents and closures: Caltrans has a new five minutes every five minutes
   if [ $((n % (300 / EVERY))) -eq 0 ]; then node traffic.mjs "$SITE/data/traffic.json" || true; node roads.mjs "$SITE/data/roads.json" || true; fi
   n=$((n + 1))

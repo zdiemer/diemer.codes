@@ -168,8 +168,8 @@ const jsonLd = {
   </button>
   <aside id="card" aria-label="Details" aria-live="polite" hidden><button type="button" aria-label="Close">×</button><div></div></aside>
   <div class="xhint" aria-hidden="true">
-    <span class="fine">Drag to move · right-drag or shift-drag to turn and tilt · scroll to zoom · click a plane, ship, bus or train to follow it · Esc to exit</span>
-    <span class="coarse">Drag to move · pinch to zoom · twist to turn · tap a plane, ship or bus to follow it</span>
+    <span class="fine">Drag to move · right-drag or shift-drag to turn and tilt · scroll to zoom · click a plane, ship, bus or train to follow it, or an animal to see more · Esc to exit</span>
+    <span class="coarse">Drag to move · pinch to zoom · twist to turn · tap a plane, ship or bus to follow it, or an animal to see more</span>
   </div>
 </Base>
 
@@ -235,6 +235,13 @@ body:not(.explore) .hud .xo{display:none}
 .lm.over span{background:rgb(var(--sc));outline:1px solid var(--acc)}.lm.hot i{background:var(--acc)}.lm.hot span{color:#fff;background:rgba(255,107,74,.9)}.lm.hot span small{color:#ffe6df}
 .lm.area span{background:none;font-family:Sora,sans-serif;font-weight:700;letter-spacing:.18em;text-transform:uppercase;font-size:10px;color:rgba(242,251,250,.78);bottom:-6px}
 .lm.area i,.lm.area::before{display:none}
+/* wildlife: a framed picture on a pointer, like the ones old simulation games popped up over the map */
+.wl{position:absolute;left:0;top:0;opacity:0;transition:opacity .35s;will-change:transform}
+.wl span{position:absolute;bottom:12px;left:0;transform:translateX(-50%);width:72px;box-sizing:border-box;padding:4px;background:#d9c98a;border:2px solid;border-color:#fff3c4 #7d6c33 #7d6c33 #fff3c4;box-shadow:0 0 0 1px #2a2410}
+.wl span::after{content:"";position:absolute;left:50%;top:100%;margin:2px 0 0 -7px;border:7px solid transparent;border-top:9px solid #d9c98a;border-bottom:0;filter:drop-shadow(0 1px 0 #2a2410)}
+.wl img{display:block;width:60px;height:58px;object-fit:cover;box-sizing:border-box;border:1px solid;border-color:#7d6c33 #fff3c4 #fff3c4 #7d6c33;background:#4d4a2c}
+.wl small{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin-top:3px;font:500 9px/1.15 "JetBrains Mono",monospace;color:#2a2410;text-align:center;overflow-wrap:anywhere}
+.wl.over span{background:#f2e2a0}.wl.over span::after{border-top-color:#f2e2a0}
 .fl{position:absolute;left:0;top:0;opacity:0;transition:opacity .4s;will-change:transform;font:500 10.5px/1.2 var(--mono);color:#ffe2a6;white-space:nowrap;padding:0 0 0 9px;margin-top:-16px;text-shadow:0 0 6px rgba(var(--sc),.9),0 0 2px rgba(var(--sc),1)}
 .fl small{display:block;font-size:9.5px;color:rgba(255,226,166,.72)}
 #ring span b{font-weight:500;color:#ffe2a6}
@@ -271,13 +278,14 @@ body.explore .xhint{display:block;animation:xh 8s forwards}@keyframes xh{0%,80%{
 #card:not([hidden]){display:block}body:not(.explore) #card{top:78px}
 #card img{display:block;width:calc(100% + 32px);max-width:none;height:auto;aspect-ratio:16/9;object-fit:cover;margin:-14px -16px 12px;border-radius:13px 13px 0 0;background:var(--deep)}#card:has(img) p{font:400 13px/1.5 Sora,sans-serif;margin:6px 0 10px}
 #card small{display:block;font-size:10.5px;line-height:1.6;color:var(--dim);overflow-wrap:anywhere}#card small a{color:var(--ink);text-underline-offset:2px}#card:has(img) button{color:#fff;background:rgba(var(--sc),.65);border-radius:50%;width:32px;height:32px}
+#card img.wild{aspect-ratio:auto;min-height:120px;max-height:40svh;object-fit:contain}   /* the whole photo: the animal may be anywhere in it */
 body.following .xhint{display:none!important}
 #card b{font:700 16px/1.25 Sora,sans-serif}#card i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px}
 #card p{margin:4px 0 0;font-size:13px;color:var(--ink)}#card dl{margin:10px 0 0}#card dl div{display:grid;grid-template-columns:7.6em minmax(0,1fr);gap:8px;padding:3px 0}
 #card dt{color:var(--dim)}#card dd{margin:0;overflow-wrap:anywhere}
 #card button{position:absolute;right:6px;top:6px;width:36px;height:36px;font:400 20px/1 Sora,sans-serif;color:var(--dim);background:none;border:0;cursor:pointer}#card button:hover{color:var(--ink)}
 html.retro canvas#gl{image-rendering:pixelated;filter:url(#retro)}html.retro #labels span,html.retro .fl{border-radius:0;text-transform:uppercase}
-@media(max-width:760px){#card,body:not(.explore) #card{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);max-height:62svh;overflow:auto;width:min(340px,calc(100vw - 32px))}#card img{aspect-ratio:21/9}}
+@media(max-width:760px){#card,body:not(.explore) #card{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);max-height:62svh;overflow:auto;width:min(340px,calc(100vw - 32px))}#card img{aspect-ratio:21/9}#card img.wild{aspect-ratio:auto;max-height:32svh}}
 .key{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:12px;margin-top:14px;max-width:none}
 .key svg{width:12px;height:12px;vertical-align:-1px;margin-right:4px}.key a{color:var(--acc);text-decoration:none}
 </style>

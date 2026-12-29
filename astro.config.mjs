@@ -28,7 +28,7 @@ export default defineConfig({
       '/giants': { target: 'https://statsapi.mlb.com', changeOrigin: true, rewrite: (p) => `/api/v1/schedule?sportId=1&teamId=137&date=${p.slice(8, 18)}&hydrate=team,linescore,scoringplays` },
       '/counts/repos.json': { target: 'https://api.github.com', changeOrigin: true, rewrite: () => '/users/zdiemer' },
       }, live
-        ? Object.fromEntries(['/flights.json', '/bart.pb', '/transit.pb', '/wx', '/water', '/bikes.json', '/traffic.json', '/roads.json'].map((p) => [p, live]))
+        ? Object.fromEntries(['/flights.json', '/bart.pb', '/transit.pb', '/wx', '/water', '/bikes.json', '/wildlife.json', '/traffic.json', '/roads.json'].map((p) => [p, live]))
         : {
             '/flights.json': {
               target: 'https://opendata.adsb.fi',

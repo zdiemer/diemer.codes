@@ -8,12 +8,14 @@ Francisco's street tree list has the city's own trees, planted one by one, with 
 
 trees/<i>_<j>.gz: u8 cells to a side (400 of 10 m, or 800 of 5 m where there are street trees; stored / 100), a bit per cell, row by
   row (LSB first), then for each tree in that order a byte, height - 2 m in the low six bits and its kind above them (0 broadleaf,
-  1 conifer, 2 palm), then for each a nibble, where in its cell it stands (x, z in quarters; low nibble first).
+  1 conifer, 2 palm), then for each a nibble, where in its cell it stands (x, z in quarters; low nibble first), then for each a
+  nibble, how far its crown can reach before it meets a building: n / 2 m up to 8, then 2 m more each (ROOM). A tree too close to a
+  wall is moved to the roomiest spot near it in its cell, or left out if there is none.
 canopy.gz: u16 nx, u16 nz, u16 cell (m), u16 tiles, a pair of u8 per tile (i, j), then nx * nz bytes, the share under trees * 255.
 """
 import base64, csv, gzip, json, math, os, struct, sys
 from concurrent.futures import ProcessPoolExecutor
-import numpy as np, rasterio
+import numpy as np, rasterio, shapely
 from rasterio.features import rasterize
 from rasterio.transform import Affine
 from rasterio.windows import Window
@@ -23,6 +25,7 @@ src, out = sys.argv[1:3]
 R = json.load(open(f'{out}/sfdata.json')); M = R['meta']; G = json.load(open(f'{out}/region.json')); m = G['meta']
 LAT0, LON0, MX, MY = M['lat0'], M['lon0'], M['mx'], M['my']; X0, Z0 = m['x0'], m['z0']
 TS, NI, NJ = 4000, math.ceil((m['nx'] - 1) * m['cell'] / 4000), math.ceil((m['nz'] - 1) * m['cell'] / 4000)
+ROOM = np.array([n / 2 if n <= 8 else 4 + (n - 8) * 2 for n in range(16)])
 CC = 50; CN = TS // CC                               # the canopy grid divides a tile evenly
 E = 6378137.0; RES = 1.1943285669559032
 TIFS = {q: f'{src}/chm/{q}.tif' for q in ('023010203', '023010212', '023010221', '023010230')}
@@ -43,10 +46,13 @@ def buildings():
     B = {}
     def add(p):
         x, z = p.min(0), p.max(0)
+        x, z = x - 20, z + 20                       # with those just over the edge, which crowns could still reach
         for i in range(int((x[0] - X0) // TS), int((z[0] - X0) // TS) + 1):
             for j in range(int((x[1] - Z0) // TS), int((z[1] - Z0) // TS) + 1): B.setdefault((i, j), []).append(p)
     V = i16(unz(R['bv'])).reshape(-1, 2) * .5; p = 0
     for n in unz(R['bc']).astype(int): add(np.cumsum(V[p:p + n], 0)); p += n
+    I = json.load(open(f'{out}/islands.json'))
+    for t in R['tall'] + I['alc'] + I['ti']: add(np.array(t['v'], float).reshape(-1, 2))       # towers newer than the survey, Alcatraz, Treasure Island
     u = open(f'{out}/region-bld.gz', 'rb').read(); u = gzip.decompress(u); nt, = struct.unpack_from('<H', u); T = [struct.unpack_from('<hhHH', u, 2 + 8 * k) for k in range(nt)]
     o = 2 + 8 * nt; nr, no = sum(t[2] for t in T), sum(t[3] for t in T)
     def b8(n): nonlocal o; a = np.frombuffer(u, np.uint8, n, o); o += n; return a.astype(int)
@@ -64,6 +70,13 @@ def buildings():
 
 CONIFER = ('Pinus', 'Cupressus', 'Hesperocyparis', 'Sequoia', 'Cedrus', 'Abies', 'Picea', 'Araucaria', 'Juniperus', 'Thuja', 'Calocedrus', 'Metasequoia', 'Pseudotsuga', 'Cupressocyparis', 'X Cupressocyparis')
 PALM = ('Washingtonia', 'Phoenix', 'Cordyline', 'Syagrus', 'Arecastrum', 'Trachycarpus', 'Chamaerops', 'Brahea', 'Archontophoenix', 'Butia', 'Livistona', 'Rhopalostylis', 'Howea', 'Dracaena', 'Yucca')
+def room(tree, x, z):
+    """metres from each point to the nearest building, 20 at most, 0 inside one"""
+    d = np.full(len(x), 20.0)
+    if tree is None or not len(x): return d
+    (k, _), v = tree.query_nearest(shapely.points(x, z), max_distance=20, return_distance=True, all_matches=False); d[k] = v
+    return d
+
 def street():
     P = {}
     for s, la, lo, dbh, kind, site in list(csv.reader(open(f'{src}/street.csv')))[1:]:
@@ -92,7 +105,8 @@ def row(j):
         st = STREET.get((i, j), [])
         if not h.any() and not st: continue
         sx, sz = (px[-1] - px[0]) / (len(px) - 1), (rz[-1] - rz[0]) / (len(rz) - 1); T = Affine(sx, 0, px[0] - sx / 2, 0, sz, rz[0] - sz / 2)
-        roof = rasterize([Polygon(p - [ox, z0]) for p in BLD.get((i, j), []) if len(p) > 2], h.shape, transform=T, dtype=np.uint8) if BLD.get((i, j)) else np.zeros(h.shape, np.uint8)
+        P = [Polygon(p - [ox, z0]).buffer(0) for p in BLD.get((i, j), []) if len(p) > 2]; P = [p for p in P if not p.is_empty]; tree = shapely.STRtree(P) if P else None
+        roof = rasterize(P, h.shape, transform=T, dtype=np.uint8) if P else np.zeros(h.shape, np.uint8)
         h[roof > 0] = 0
         cut = lambda v, s: np.flatnonzero(np.r_[True, np.diff((v // s).astype(int)) > 0])
         red = lambda f, a, s: f(f(a, cut(rz, s), axis=0), cut(px, s), axis=1)
@@ -120,9 +134,16 @@ def row(j):
         t = np.concatenate(t); t = t[(t[:, 0] < TS) & (t[:, 1] < TS)]
         if not len(t): continue
         s = TS / n; ci = (t[:, 1] // s).astype(int) * n + (t[:, 0] // s).astype(int); _, u = np.unique(ci[::-1], return_index=True); u = len(ci) - 1 - u; t, ci = t[u], ci[u]   # one to a cell, a street tree first
+        o = np.minimum((t[:, :2] % s / s * 4).astype(int), 3); at = lambda ci, o: np.c_[(ci % n + (o[:, 0] + .5) / 4) * s, (ci // n + (o[:, 1] + .5) / 4) * s]; d = room(tree, *at(ci, o).T)
+        w = np.flatnonzero(d < 3.3); best = np.full(len(w), -1e9); o0 = o[w]; p0 = at(ci[w], o0)
+        for a in range(16):
+            c = np.tile([a & 3, a >> 2], (len(w), 1)); p = at(ci[w], c); e = room(tree, *p.T); f = np.minimum(e, 3.3) - .35 * np.hypot(*(p - p0).T); f[e < 1.3] = -99
+            b = f > best; best[b] = f[b]; o[w[b]] = c[b]; d[w[b]] = e[b]
+        ok = d >= 1.3; t, ci, o, d = t[ok], ci[ok], o[ok], d[ok]
+        if not len(t): continue
+        rm = np.searchsorted(ROOM, d - .3, side='right') - 1; nib = lambda a: (lambda a: a[0::2] | a[1::2] << 4)(np.pad(a.astype(np.uint8), (0, len(a) % 2)))
         bits = np.zeros(n * n, np.uint8); bits[ci] = 1; hb = (np.clip(np.round(t[:, 2]) - 2, 0, 63).astype(int) | t[:, 3].astype(int) << 6).astype(np.uint8)
-        nb = ((t[:, 0] % s / s * 4).astype(int) | (t[:, 1] % s / s * 4).astype(int) << 2).astype(np.uint8); nb = np.pad(nb, (0, len(nb) % 2)); nb = nb[0::2] | nb[1::2] << 4
-        b = gzip.compress(bytes([n // 100]) + np.packbits(bits, bitorder='little').tobytes() + hb.tobytes() + nb.tobytes(), 9, mtime=0)
+        b = gzip.compress(bytes([n // 100]) + np.packbits(bits, bitorder='little').tobytes() + hb.tobytes() + nib(o[:, 0] | o[:, 1] << 2).tobytes() + nib(rm).tobytes(), 9, mtime=0)
         open(f'{out}/trees/{i}_{j}.gz', 'wb').write(b); res.append((i, j, len(t), len(b), *stat))
     return j, can, res
 
