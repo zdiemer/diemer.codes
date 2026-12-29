@@ -174,7 +174,20 @@ void main(){
       vec3 b=ps<.22?vec3(1.,.2,.14):ps<.44?vec3(.2,.95,.36):ps<.64?vec3(1.,.72,.22):ps<.82?vec3(.3,.55,1.):vec3(1.,.4,.75);if(id<.16)b=vec3(1.,.82,.5);if(hw)b=ps<.5?vec3(1.,.42,.04):ps<.8?vec3(.62,.22,1.):vec3(.35,.95,.2);
       float bulb=mix(smoothstep(.5,.16,abs(fract(u)-.5)),.55,smoothstep(.25,.8,fw))*(.72+.28*sin(tim*1.7+ce*2.4));
       c+=b*ln*bulb*1.5*min(1.,.6/w)*Nn;}}
-  if(abs(fe-2.)<.5&&coral<.5&&max(abs(wp.x-(${CH0[0].toFixed(1)})),abs(wp.z-(${CH0[1].toFixed(1)})))<72.)c=mix(c,flag(floor(clamp(roof>.5?(wp.x-(${CH0[0].toFixed(1)}))/104.+.5:hb/max(ht,1.),0.,.999)*6.))*(.75+.35*Nn),mix(.45,.85,Nn));   // City Hall in the colours of the flag
+  vec2 cv=wp.xz-vec2(${CH0[0].toFixed(1)},${CH0[1].toFixed(1)});
+  if(lk>0.&&max(abs(cv.x),abs(cv.y))<78.){   // City Hall: granite, slate-grey roofs, windows between the columns, and a lead-grey dome with gilded ribs
+    float lit=.5+.6*sh*D,wall=1.-roof;vec3 li=(vec3(.62)+.55*sh*D*sunC())*mix(1.,.5,Nn);vec3 al=vec3(.9,.89,.85);
+    if(hb<40.)al=mix(al,vec3(.5,.56,.58),step(.35,n.y)*step(26.6,hb));
+    float w=0.;
+    if(hb<24.){vec2 tg=normalize(vec2(-n.z,n.x)+1e-4);float u=dot(cv,tg)/5.2,x=abs(fract(u+.5)-.5)*5.2,fx=max(fwidth(u)*5.2,.02),fy=max(fwidth(hb),.02);
+      float row=max(max(smoothstep(-fy,fy,min(hb-9.5,16.2-hb)),smoothstep(-fy,fy,min(hb-17.6,22.-hb))),smoothstep(-fy,fy,min(hb-1.5,6.2-hb)));
+      w=mix(smoothstep(-fx,fx,1.15-x)*row,.26,smoothstep(1.2,3.5,max(fx,fy)))*wall;}
+    else if(hb>46.&&hb<56.&&length(cv)<13.5)w=.55*wall;   // the drum behind its columns
+    al=mix(al,vec3(.2,.29,.33),w*.8);
+    if(hb>60.){float rad=length(cv),rb=abs(sin(8.*atan(cv.y,cv.x)))/8.*rad,fr=max(fwidth(rb),.02),gd=1.-smoothstep(.34,.34+fr*1.5,rb);
+      gd=max(gd,max(1.-smoothstep(.8,1.1,hb-60.),step(74.,hb)*.9));al=mix(vec3(.4,.52,.55),vec3(1.,.78,.3),clamp(gd,0.,1.));}
+    c=al*li+al*vec3(.42,.34,.2)*Nn*mix(1.,.45,roof)+vec3(1.,.72,.38)*w*Nn*.55;
+    if(abs(fe-2.)<.5)c=mix(c,flag(hb>40.?5.-floor(clamp((hb-40.)/50.,0.,.999)*6.):floor(clamp(dot(cv,vec2(.1599,.9871))/126.+.5,0.,.999)*6.))*(lit+.35*Nn)*(1.-w*.4),mix(.3,.8,Nn));}   // in the colours of the flag
   float s=spot(wp.xz),r=ripple(wp.xz),fo=focus(wp.xz);
   if(su>0.){vec3 sc=mod(floor(hb/(298./7.)),2.)<.5?ACC:vec3(.95,.95,.92);c=sc*(vec3(.52)+.6*sh*D*sunC())*mix(1.,.32,Nn);}
   if(crown>0.){ // Salesforce Tower crown: perforated aluminium scrim, Jim Campbell's LED piece after dark
@@ -323,7 +336,7 @@ const LM=[
  {n:'Hawk Hill',ll:[37.82855,-122.49877],peak:1,t:2,hot:'about'},
  {n:'Fort Point',ll:[37.81051,-122.4771],t:2,hot:'about'},
  {n:'Palace of Fine Arts',ll:[37.80292,-122.44839],h:48,t:2},
- {n:'City Hall',ll:[37.77928,-122.41923],h:30,t:2},
+ {n:'City Hall',ll:[37.77928,-122.41923],h:94,t:2},
  {n:'Oracle Park',ll:[37.77865,-122.38958],h:30,t:2},
  {n:'Golden Gate Park',ll:[37.7694,-122.48202],area:1,t:1},
  {n:'Presidio',ll:[37.79892,-122.46618],area:1,t:1},
@@ -685,7 +698,7 @@ function enterExplore(){if(free||!camS)return;free={tx:camS.tx,tz:camS.tz,ty:cam
   const el=document.documentElement;if(el.requestFullscreen&&!document.fullscreenElement)el.requestFullscreen({navigationUI:'hide'}).catch(()=>{})}
 function exitExplore(){if(!free)return;unfollow();free=null;PTR.clear();document.body.classList.remove('explore');dispatchEvent(new Event('scroll'));xBtn.setAttribute('aria-pressed','false');xLbl.textContent='Explore the map';
   if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}
-if(import.meta.env.DEV)window.__topo={bikes:v=>{bkHide=!v},get BIKES(){return BIKES},WX,land,rb:()=>[rbN,rbT.length,!!stVao],goto:o=>{if(!free)enterExplore();Object.assign(free,o);Object.assign(camS,o)},live:v=>live=v,tod:v=>{TEL.fill(v)},get TV(){return TV},get FL(){return FL},get SHIPS(){return SHIPS},follow:f=>follow(f),get cam(){return{...camS}},get QK(){return QK},get ECB(){return ECB},folPos:()=>folPos()};   // dev only: put the camera somewhere for a screenshot
+if(import.meta.env.DEV)window.__topo={chxz:CH0,bikes:v=>{bkHide=!v},get BIKES(){return BIKES},WX,land,rb:()=>[rbN,rbT.length,!!stVao],goto:o=>{if(!free)enterExplore();Object.assign(free,o);Object.assign(camS,o)},live:v=>live=v,tod:v=>{TEL.fill(v)},get TV(){return TV},get FL(){return FL},get SHIPS(){return SHIPS},follow:f=>follow(f),get cam(){return{...camS}},get QK(){return QK},get ECB(){return ECB},folPos:()=>folPos()};   // dev only: put the camera somewhere for a screenshot
 if(xBtn){xBtn.hidden=false;xBtn.onclick=()=>free?exitExplore():enterExplore()}
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&free)exitExplore()});
 addEventListener('keydown',e=>{if(!free)return;const k=e.key,st=e.shiftKey?240:90;
@@ -1389,7 +1402,7 @@ const TAC=toXZ(37.79517,-122.40279),COIT=[3009,-3593.5],FB=[4101,-2834],FBT=[408
 async function buildCity(){
   const bc=await unz(R.bc),bv=i16(await unz(R.bv)),bh=i16(await unz(R.bh)),bb=i16(await unz(R.bb));
   const nB=bc.length;let nv=0,ni=0;for(let i=0;i<nB;i++){nv+=bc[i]*2;ni+=bc[i]*6+(bc[i]-2)*3}
-  for(const t of R.tall){const n=t.v.length/2;nv+=n*2;ni+=n*6+(n-2)*3}for(const p of prisms){nv+=8;ni+=24+6}nv+=5000;ni+=20000;
+  for(const t of R.tall){const n=t.v.length/2;nv+=n*2;ni+=n*6+(n-2)*3}for(const p of prisms){nv+=8;ni+=24+6}nv+=9000;ni+=36000;
   for(const t of ISL.alc.concat(ISL.ti)){const n=t.v.length/2;nv+=n*2+16;ni+=n*6+(n-2)*3+60}nv+=2400+14000;ni+=9000+36000;  // islands; bridge towers and piers
   const SKIP=new Set(ISL.ti.flatMap(t=>t.x||[]));  // DataSF footprints the new Treasure Island towers replace
   const V=new Int16Array(nv*4),UP=new Int16Array(nv*2),I=new Uint32Array(ni),IC=[],IBW=[],IBE=[],GRP=[null,IC,IBW,IBE];ROOF=new Float32Array(NX*NZ);
@@ -1414,6 +1427,7 @@ async function buildCity(){
     for(let k=0;k<n;k++){x+=bv[(p+k)*2]*.5;z+=bv[(p+k)*2+1]*.5;flat[k*2]=x;flat[k*2+1]=z;sx+=x;sz+=z}
     if(SKIP.has(b))continue;const h=bh[b]*.25,base=Math.max(0,bb[b]*.25);
     if(Math.hypot(sx/n-FB[0],sz/n-FB[1])<40&&h>10)continue; // Ferry Building's LiDAR slab: modelled below
+    if(Math.hypot(sx/n-CH0[0],sz/n-CH0[1])<60)continue; // City Hall: modelled below
     if(coarse&&h<9){continue}
     let hi=0;for(let k=0;k<n;k++)hi=Math.max(hi,land(flat[k*2],flat[k*2+1]));
     emit(flat,n,base,0,h,null,null,hi);T.n=ii-T.s;if(h>=22)T.big=T.n;T.h=Math.max(T.h,h);T.g=Math.max(T.g,base,hi);
@@ -1428,6 +1442,7 @@ async function buildCity(){
     if(t.h>300&&Math.hypot(cx-SFC[0],cz-SFC[1])<45)continue; // Salesforce Tower: modelled below
     if(Math.hypot(SUTRO[0]-cx,SUTRO[1]-cz)<80&&(t.h>60||t.m>0))continue; // Sutro Tower: modelled below
     if(Math.hypot(cx-TAC[0],cz-TAC[1])<45||Math.hypot(cx-COIT[0],cz-COIT[1])<20)continue; // Transamerica, Coit: modelled below
+    if(Math.hypot(cx-CH0[0],cz-CH0[1])<60)continue; // City Hall: modelled below
     const c=isCoral(cx,cz,t);if(c<0)continue;let mh=t.m;if(c&&mh>20&&mh<22)mh=0; // Golden Gate legs: OSM starts them at the deck pier
     let top=null;if(t.t<1){top=new Float64Array(n*2);for(let k=0;k<n;k++){top[k*2]=cx+(flat[k*2]-cx)*t.t;top[k*2+1]=cz+(flat[k*2+1]-cz)*t.t}}
     if(t.h>100&&EC.some(q=>Math.hypot(q[0]-cx,q[1]-cz)<48))ECB.push([Array.from(flat.subarray(0,n*2)),Math.max(0,t.b),t.h]);   // outlined in lights in December
@@ -1496,6 +1511,22 @@ async function buildCity(){
      seg(FB,201.5,56.2,201.5,56.2,ang,g,0,16);seg(FB,201.5,24,201.5,4,ang,g,16,21);
      const T=[[0,43.5,12.1],[43.5,50.5,11.1],[50.5,54.2,8.3],[54.2,60.5,6.4],[60.5,64.5,4.9],[64.5,68.2,4],[68.2,72,2.5]];
      for(const[h0,h1,w]of T)seg(FBT,w,w,w,w,ang,g,h0,h1);seg(FBT,2.5,2.5,.4,.4,ang,g,72,75)}
+    // City Hall (Bakewell & Brown, 1915): 82 x 124 m around two light courts, a giant order on a rusticated base, pedimented
+    // porticoes to Polk and Van Ness, and the dome, 93.7 m (307.5 ft) to the tip. Heights and radii of the dome from the OSM parts
+    {const g=land(...CH0),ang=-9.2*Math.PI/180,ca=Math.cos(ang),sa=Math.sin(ang),P=(a,b)=>[CH0[0]+a*ca-b*sa,CH0[1]+a*sa+b*ca];   // a: toward Polk, b: along it
+     const bx=(a,b,w,d,h0,h1,w1=w,d1=d)=>seg(P(a,b),w,d,w1,d1,ang,g,h0,h1);
+     for(const[a,b,w,d]of[[0,49.5,82,25],[0,-49.5,82,25],[30.5,0,21,76],[-30.5,0,21,76],[0,0,82,38]]){bx(a,b,w+2,d+2,0,8);bx(a,b,w,d,8,24);bx(a,b,w+3,d+3,24,26.5);bx(a,b,w-3,d-3,26.5,30)}
+     const col=(a,b)=>bx(a,b,1.5,1.5,8,24);
+     for(let k=0;k<12;k++)for(const i of[-1,1])for(const j of[-1,1]){const u=(k+.5)*5.2;if(u>15)col(41.6*i,u*j);if(u<40)col(u*i,62.6*j)}
+     bx(0,0,95,32,0,8);bx(0,0,95,32,24,27);bx(0,0,96,33,27,33.5,96,1);                              // porticoes and their pediments
+     for(const i of[-1,1])for(let k=0;k<3;k++)for(const j of[-1,1])col(46*i,(k+.5)*5.2*j);
+     bx(0,0,70,36,30,35);bx(0,0,70,36,35,38,70,8);bx(0,0,38,38,30,38);bx(0,0,35,35,38,40);          // the crossing, and the square the drum stands on
+     const N=coarse?24:36,cyl=(r0,r1,h0,h1)=>{for(let k=0;k<N;k++){const t=k/N*Math.PI*2,c=Math.cos(t),z=Math.sin(t);A[k*2]=CH0[0]+c*r0;A[k*2+1]=CH0[1]+z*r0;Bt[k*2]=CH0[0]+c*r1;Bt[k*2+1]=CH0[1]+z*r1}emit(A,N,g,h0,h1,Bt,LK)};
+     cyl(17.2,17.2,40,45);cyl(17.8,17.8,45,46);cyl(12.4,12.4,46,56);cyl(16.4,16.4,56,57.5);cyl(14.4,14.2,57.5,60);
+     for(let k=0;k<24;k++){const t=(k+.5)/24*Math.PI*2;rect([CH0[0]+Math.cos(t)*15,CH0[1]+Math.sin(t)*15],1.5,1.5,t,A);emit(A,4,g,46,56,null,LK)}
+     const dr=y=>13.8*Math.sqrt(1-((y-60)/16.2)**2),DH=[60,62.5,65,67.25,69.25,71,72.5,73.75,75];for(let i=0;i+1<DH.length;i++)cyl(dr(DH[i]),dr(DH[i+1]),DH[i],DH[i+1]);
+     cyl(5.6,5.6,75,76);cyl(3.2,3.2,76,83);for(let k=0;k<8;k++){const t=(k+.5)/8*Math.PI*2;rect([CH0[0]+Math.cos(t)*4.2,CH0[1]+Math.sin(t)*4.2],1,1,t,A);emit(A,4,g,76,83,null,LK)}
+     cyl(4.8,4.8,83,84);cyl(3.8,1.4,84,88);cyl(1.4,.5,88,93.75)}
     IS.lk=LK}
   { // Alcatraz (no DataSF footprints: it is federal land): OSM outlines, heights from the buildings; pale concrete, floodlit at night
     const ring=t=>{const n=t.v.length/2;let cx=0,cz=0;for(let k=0;k<n;k++){flat[k*2]=t.v[k*2];flat[k*2+1]=t.v[k*2+1];cx+=t.v[k*2]/n;cz+=t.v[k*2+1]/n}return[n,cx,cz]};
