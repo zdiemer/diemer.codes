@@ -22,6 +22,7 @@ and fast. Regenerate it only when the sources change.
 | Trees: how wooded each 50 m is (`canopy.gz`), and the trees themselves in 4 km tiles fetched as the camera nears them (`trees/`, `trees.py`) | [Canopy height map](https://registry.opendata.aws/dataforgood-fb-forests/), Meta and World Resources Institute, CC BY 4.0, imagery © 2016 Maxar; the city's own from DataSF's [Street Tree List](https://data.sfgov.org/d/tkzw-k3nq) |
 | Live: wildlife sightings (`/wildlife.json`, `wildlife.mjs`, every three hours); photos load from iNaturalist's open data bucket | [iNaturalist](https://www.inaturalist.org), each photo CC0, CC BY or CC BY-NC |
 | Chase Center, newer than the survey (added to `sfdata.json` by `arena.py`) | © OpenStreetMap contributors |
+| About 425 larger buildings the city's survey lacks (in `sfdata.json`; `later.py`, run last), and the de Young's outline and tower (`locals.json`) | © OpenStreetMap contributors |
 | Lombard Street's crooked block, its flower beds and steps, the bison paddock and a few outlines (`locals.json`, `locals.py`; drawn by `src/scripts/locals.js`) | © OpenStreetMap contributors; Sign Hill's letters measured from USGS aerial photographs |
 | Stars to magnitude 3.9 (`stars.json`: right ascension × 10, declination × 10, (magnitude + 2) × 10) | [d3-celestial](https://github.com/ofrohn/d3-celestial), BSD |
 | Live: rain radar (`/radar.json`, `radar.mjs`, every five minutes) | NOAA/NCEP `conus_bref_qcd` |

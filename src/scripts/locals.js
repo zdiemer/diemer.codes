@@ -3,6 +3,7 @@
 // One mesh holds what stands still, another is made again each frame for what moves. A vertex is x, ground (stretched with the
 // terrain), z, height above that ground (not stretched), then its colour and how much it glows by itself.
 import { topo } from './data.js';
+import { lifeOf, surf, W } from './wave.js';
 const F = 8, TAU = Math.PI * 2;
 const mix = (a, b, u) => a + (b - a) * u, clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), sm = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const hash = (i, k = 0) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -54,9 +55,8 @@ const GLYPH = { S: [[4, 5, 3, 6, 1, 6, 0, 5, 0, 4, 1, 3, 3, 3, 4, 2, 4, 1, 3, 0,
 // where each line sits and how long it is, measured from USGS aerial photographs: 166, 484 and 628 feet
 const SIGN = [['SOUTH', 37.66373, -122.41804, 51], ['SAN FRANCISCO', 37.66353, -122.41804, 148], ['THE INDUSTRIAL CITY', 37.66327, -122.41806, 192]];
 
-const FACE = [[0.07, 0.29, 0.34], [0.08, 0.32, 0.37], [0.12, 0.42, 0.45], [0.3, 0.68, 0.64], [0.34, 0.74, 0.68], [0.16, 0.52, 0.52], [0.08, 0.36, 0.4], [0.07, 0.29, 0.34]];
 export const SPOT = { chase: [37.76803, -122.38772], lombard: [37.80210, -122.41882], dutch: [37.77044, -122.509406], murphy: [37.765003, -122.508697], portals: [37.770776, -122.482503], conservatory: [37.772615, -122.460224], pagoda: [37.770111, -122.4704],
-  dog: [37.735461, -122.502969], paddock: [37.76965, -122.49825], sign: [37.66345, -122.41805], tunnel: [37.84322, -122.48574], slides: [37.757785, -122.43991], mavericks: [37.49149, -122.508338], cove: [37.7768, -122.3868], parrots: [37.8026, -122.4040] };
+  dog: [37.735461, -122.502969], paddock: [37.76965, -122.49825], sign: [37.66345, -122.41805], tunnel: [37.84322, -122.48574], slides: [37.757785, -122.43991], deyoung: [37.771498, -122.46872], mavericks: [37.49149, -122.508338], cove: [37.7768, -122.3868], parrots: [37.8026, -122.4040] };
 // footprints in the building survey that are modelled here instead: centre and radius
 export const GONE = [['dutch', 13], ['murphy', 15], ['portals', 9], ['conservatory', 42], ['pagoda', 9]];
 
@@ -139,6 +139,18 @@ void main(){vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cam-wp)<0.)n=-n;
       for (const x of [-31.5, 31.5]) { box(x - 5, x + 5, -2, 3.8, -15, 9, gls, G); lathe([[6.2, 3.8], [5.6, 6], [3.6, 7.8], [1.4, 8.6], [1.4, 9.6], [0, 10.4]], 12, rib, x, -3, G); }
       box(-7, 7, -2, 5, -13.5, 9, gls, G); lathe([[9.6, -1], [9.6, 6.6], [9.2, 7.2]], 16, rib, 0, 0, G); lathe([[9.2, 7.2], [9, 10], [7.6, 13], [5, 15.2], [2.4, 16.2], [2.4, 17.8], [1.6, 18.8], [0, 19.6]], 16, rib, 0, 0, G); lathe([[0.12, 19.4], [0.1, 22]], 4, w); }), ...XZ.conservatory, -0.105, 1, {}, V));
     // Chase Center: a drum of white bands over glass, a low domed roof, and the big screen on the plaza side
+    // the de Young: perforated copper, courts cut into it, and a tower that turns to line up with the streets as it goes up
+    if (d.deyoung) part('deyoung', 30000, () => { const Y = d.deyoung, C = [0.6, 0.4, 0.29], C2 = [0.46, 0.33, 0.26], G = [0.42, 0.45, 0.36];
+      const all = pairs(Y.o.flat()), g = Math.max(...all.map((p) => land(...p))), lo = Math.min(...all.map((p) => land(...p)));
+      const at = (p, y, q, gw = 0) => V.push(p[0], g, p[1], y, q[0], q[1], q[2], gw);
+      const wall = (R, y0, y1, f) => R.forEach((a, i) => { const b = R[(i + 1) % R.length], n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 6));
+        for (let k = 0; k < n; k++) { const p = [mix(a[0], b[0], k / n), mix(a[1], b[1], k / n)], e = [mix(a[0], b[0], (k + 1) / n), mix(a[1], b[1], (k + 1) / n)], q = f(i, k); for (const [m, y] of [[p, y0], [e, y0], [e, y1], [p, y0], [e, y1], [p, y1]]) at(m, y, q); } });
+      const panel = (i, k) => { const m = 0.86 + 0.26 * hash(k, i); return C.map((c, j) => mix(c, G[j], hash(i, k + 9) * 0.45) * m); }, H = 13, inn = Y.i.map(pairs);
+      for (const o of Y.o) { const O = pairs(o), F2 = O.flat(), h = []; for (const r of inn) { h.push(F2.length / 2); F2.push(...r.flat()); } wall(O, (lo - g) * 3 - 2, H, panel); for (const i of earcut(F2, h)) at([F2[i * 2], F2[i * 2 + 1]], H, C2); }
+      for (const r of inn) wall(r, -2, H, (i, k) => (k & 1 ? [0.3, 0.42, 0.42] : [0.36, 0.48, 0.47]));
+      Y.t.forEach(([y0, y1, c], j) => { const T = pairs(c); wall(T, j ? y0 : 0, y1, panel); if (j === Y.t.length - 2) wall(T, y1 - 1.5, y1 + 0.02, () => [0.5, 0.66, 0.68]); for (const i of earcut(T.flat())) at(T[i], y1, C2); });
+    });
+
     part('chase', 30000, () => stamp(model(({ lathe, box }) => { const w = [0.94, 0.95, 0.95], g = [0.2, 0.3, 0.36], n = 40, S = 78;
       lathe([[S - 5, -2], [S - 5, 7]], n, (i, k) => (k % 3 ? g : [0.5, 0.53, 0.54]), 0, 0, 0.55);
       for (const [y, r] of [[7, 0], [14.5, 2], [22, 3]]) { lathe([[S - 4 + r, y], [S + r, y + 0.6], [S + 1 + r, y + 4.6], [S - 3 + r, y + 5.2]], n, w); lathe([[S - 3 + r, y + 5], [S - 2 + r, y + 7.6]], n, g, 0, 0, 0.6); }
@@ -194,19 +206,15 @@ void main(){vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cam-wp)<0.)n=-n;
       const c = at(t), n = at(t + 0.4), hd = Math.atan2(n[0] - c[0], -(n[1] - c[1])), g = land(c[0], c[1]), d = Math.hypot(c[0] - eye[0], eye[1], c[1] - eye[2]); E.flock = { x: c[0], z: c[1], g, h: c[2] + 10 };
       if (d < 7000) { const s = clamp(d * o.px * 11, 0.7, 13); for (let i = 0; i < (coarse ? 18 : 34); i++) { const p = at(t - hash(i, 8) * 3.4), x = p[0] + (hash(i, 9) - 0.5) * s * 9 + Math.sin(t * 1.1 + i) * s, z = p[1] + (hash(i, 10) - 0.5) * s * 9 + Math.cos(t * 0.9 + i * 2) * s, y = p[2] + (hash(i, 11) - 0.5) * s * 4 + Math.sin(t * 1.7 + i * 3) * s * 0.5, f = Math.sin(t * 17 + i * 2.1) * 0.75, a = hd + Math.sin(t * 0.8 + i) * 0.2; stamp(bird(f), x, z, a, s, { up: y, g }); } } }
     // Mavericks: a wall of water that stands up, throws its lip and runs out into white water, with a few people on it
-    E.wave = null; if (o.breaking) { const [mx, mz] = XZ.mavericks, d = far('mavericks'); if (d < 40000) { const br = (o.sea.dir * Math.PI) / 180, fx = -Math.sin(br), fz = Math.cos(br), H = clamp(o.sea.h * 4.6, 12, 26), a = Math.atan2(fx, -fz), N = coarse ? 20 : 34;
-      for (let w = 0; w < 2; w++) { const T = 26, u = ((t / T + w * 0.5) % 1), A = H * sm(0, 0.34, u) * (1 - sm(0.7, 1, u)), go = mix(-230, 150, u), cx = mx + fx * go, cz = mz + fz * go; if (A < 0.3) continue;
-        const sec = (s) => { const k = clamp(sm(0.36, 0.62, u) * 2.1 - Math.abs(s) * 1.1), am = A * (1 - Math.abs(s) ** 2.4), bow = -34 * s * s, S = [[-40, 0], [-23, 0.27], [-9, 0.78], [0, 1], [5, 0.86], [10, 0.55], [16, 0.2], [27, 0]], C = [[-40, 0], [-22, 0.3], [-8, 0.86], [3, 1.03], [13, 0.9], [6, 0.42], [12, 0.08], [24, 0]];
-          return { k, P: S.map((q, i) => [mix(q[0], C[i][0], k) * (H / 14) + bow, mix(q[1], C[i][1], k) * am]) }; };
-        let L = sec(-1); for (let i = 1; i <= N; i++) { const s0 = -1 + (2 * (i - 1)) / N, s1 = -1 + (2 * i) / N, R = sec(s1), W = 150;
-          // colour goes by the point on the wave: dark at its foot, light where the sun comes through the crest, white on the lip and what it leaves
-          const pt = (S, s, m) => { const [fw, y] = S.P[m]; if (dn * F + F > dyn.length) return; const mot = 0.62 + 0.38 * hash(Math.round(s * 40), m + 20), kk = clamp(S.k * 1.4) * mot, late = sm(0.56, 0.74, u) * mot * (1 - Math.abs(s) ** 3),
-              f = m === 4 ? kk : m === 3 ? kk * 0.75 : m === 2 ? kk * 0.2 : m >= 5 ? late * (m === 7 ? 0.7 : 1) : 0, b = FACE[m];
-            dyn.set([cx + fx * fw - fz * s * W, 0, cz + fz * fw + fx * s * W, y + 0.4, mix(b[0], 0.96, f), mix(b[1], 0.99, f), mix(b[2], 0.99, f), f * 0.35], dn * F); dn++; };
-          for (let j = 1; j < 8; j++) { pt(L, s0, j - 1); pt(R, s1, j - 1); pt(R, s1, j); pt(L, s0, j - 1); pt(R, s1, j); pt(L, s0, j); } L = R; }
-        const spray = Math.min(46, o.room() - 40), ps = clamp(13000 / d, 2.5, 15); for (let i = 0; i < spray; i++) { const s = (hash(i, 12 + w) - 0.5) * 1.7, S = sec(s); if (S.k < 0.15) continue; const p = (t * 0.7 + hash(i, 14)) % 1, fw = S.P[4][0] + p * 16 - 4, y = S.P[4][1] * (1 - p * 0.8) + Math.sin(p * 3.14) * H * 0.35; o.put(cx + fx * fw - fz * s * 150, (y + 1) / o.EX, cz + fz * fw + fx * s * 150, ps * (0.5 + p), 0.9, 0.96, 1, 0.42 * S.k * (1 - p) * (1 - 0.7 * night)); }
-        if (night < 0.5 && u > 0.27 && u < 0.74) for (let i = 0; i < 3; i++) { const v = (u - 0.27) / 0.47, sg = i & 1 ? -1 : 1, s = sg * (0.1 + 0.13 * i + v * 0.5), S = sec(s), m = mix(S.P[4][0], S.P[6][0], 0.55 - 0.15 * Math.sin(v * 9 + i)), y = mix(S.P[4][1], S.P[6][1], 0.6 - 0.12 * Math.sin(v * 9 + i)); if (y < 1.2) continue; stamp(RIDER, cx + fx * (m + 4) - fz * s * 150, cz + fz * (m + 4) + fx * s * 150, a + sg * 1.05, 3.4, { up: y, g: 0, roll: -sg * 0.35 }); } }
-      E.wave = { H }; } }
+    E.wave = null; if (o.breaking) { const [mx, mz] = XZ.mavericks, d = far('mavericks'); if (d < 40000) { const br = (o.sea.dir * Math.PI) / 180, fx = -Math.sin(br), fz = Math.cos(br), H = clamp(o.sea.h * 4.2, 11, 22), a = Math.atan2(fx, -fz);
+      E.wave = { sets: [], depth: o.depth };
+      for (let w = 0; w < 2; w++) { const T = 30, u = (t / T + w * 0.5) % 1, A = lifeOf(H, u), go = mix(-250, 170, u), cx = mx + fx * go, cz = mz + fz * go; if (A < 0.2) continue; E.wave.sets.push({ cx, cz, fx, fz, u, A, seed: w * 0.37 + (Math.floor(t / T + w * 0.5) % 9) * 0.113 });
+        const at = (s, x) => { const q = surf(H, u, s, x); return { ...q, X: cx + fx * q.x - fz * s * W, Z: cz + fz * q.x + fx * s * W }; };
+        // spray torn off the lip, and blown back over the top
+        const n = Math.min(coarse ? 50 : 110, o.room() - 40), ps = clamp(9000 / d, 1.6, 9); for (let i = 0; i < n; i++) { const s = (hash(i, 12 + w) - 0.5) * 1.8, q = at(s, 1); if (q.k < 0.12) continue; const p = (t * (0.5 + hash(i, 13) * 0.4) + hash(i, 14)) % 1, bk = -p * (10 + hash(i, 15) * 16);
+          o.put(q.X + fx * bk, (q.y + Math.sin(p * 2.6) * H * (0.1 + 0.22 * hash(i, 16))) / o.EX, q.Z + fz * bk, ps * (0.6 + p * 1.3), 0.82, 0.92, 0.95, 0.2 * q.k * (1 - p) * (1 - 0.7 * night)); }
+        if (night < 0.5 && u > 0.29 && u < 0.72) for (let i = 0; i < 3; i++) { const v = (u - 0.29) / 0.43, sg = i === 1 ? -1 : 1, s = -0.25 + sg * (0.14 + 0.09 * i + v * 0.44), q = at(s, 8 + 3 * Math.sin(v * 11 + i * 2)); if (q.y < 1.6) continue; stamp(RIDER, q.X, q.Z, a + sg * 1.05, 2.6, { up: q.y + 0.5, g: 0, roll: -sg * 0.4 }); } }
+    } }
   };
   // a mill's sails turn about the axis they face along
   function spin(k, H, r1, R) { stamp(SAILS, XZ[k][0] - (r1 + 2.2), XZ[k][1], -Math.PI / 2, R, { up: H - 0.4, roll: wind * (k === 'dutch' ? 1 : 0.86) }); }

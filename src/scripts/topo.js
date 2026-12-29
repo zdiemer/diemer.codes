@@ -4,6 +4,7 @@
 import {FORCE,PREVIEW,SHOWN,setShow,holiday,fireworks,fetchQuakes,quakeText,fetchGame,fetchAlerts,fetchAir,demoCity} from './events.js';
 import {moon,orbit,station,nextPass,starDirs} from './sky.js';
 import {makeLocals,GONE,SPOT} from './locals.js';
+import {makeWave} from './wave.js';
 import {topo} from './data.js';
 import earcut from 'earcut';
 import {makeOcean,makeNoise,PATCH} from './ocean.js';
@@ -63,6 +64,15 @@ float spot(vec2 p){float d=distance(p,hit.xy)/hit.z;return exp(-d*d)*hit.w;}
 float ripple(vec2 p){if(clk.z<0.)return 0.;float r=clk.z*clk.w,d=distance(p,clk.xy);return exp(-abs(d-r)/(clk.w*.06))*exp(-clk.z*1.1);}
 float focus(vec2 p){return (1.-smoothstep(foc.z*.5,foc.z,distance(p,foc.xy)))*foc.w;}
 const vec3 INK=vec3(.95,.99,.98),ACC=vec3(1.,.42,.29);`;
+const CLOUD=`uniform sampler2D ft;
+// the weather field is a 1.5 km grid: cubic B-spline filtering, or its cells show as facets
+float field(vec2 u){vec2 S=vec2(textureSize(ft,0)),x=u*S-.5,f=fract(x);x-=f;vec2 f2=f*f,f3=f2*f,w0=(1.-f)*(1.-f)*(1.-f)/6.,w1=(4.-6.*f2+3.*f3)/6.,w3=f3/6.,w2=1.-w0-w1-w3,
+  a=w0+w1,b=w2+w3,p0=(x-.5+w1/a)/S,p1=(x+1.5+w3/b)/S;
+  return (texture(ft,p0).r*a.x+texture(ft,vec2(p1.x,p0.y)).r*b.x)*a.y+(texture(ft,vec2(p0.x,p1.y)).r*a.x+texture(ft,p1).r*b.x)*b.y;}
+float bank(vec2 w,vec2 u,float lay){float f=field(u);if(f<.02)return 0.;vec2 p=w-dr.xy;
+  p+=(texture(nz,p*.00013+tim*.0002).rg-.5)*1500.+(texture(nz,p*.0009-tim*.0006).ba-.5)*190.;   // stirred, so banks curl and fray
+  float n=((texture(nz,p*.0000931+lay*.13).r-.5)*.62+(texture(nz,p*.00047+lay*.29).g-.5)*.4+(texture(nz,p*.0031+lay*.41).b-.5)*.2+(texture(nz,p*.017).a-.5)*.08)*1.15+.5,th=1.08-f*.95;
+  return smoothstep(th-.14,th+.13,n);}`;
 
 // terrain: positions come from gl_VertexID, so the attribute is just elevation + gradient
 const T=prog(`#version 300 es
@@ -269,7 +279,12 @@ void main(){float h=ia.w,pc=cos(ic.w),ps=sin(ic.w);vec3 q=p.xyz*vec3(ib.y,ib.z,i
   al=ib.w;cl=ic.rgb;ca=id.rgb;fl=id.w;pt=p.w;
   vec3 w=vec3(q.x*cos(h)+q.z*sin(h),q.y,q.x*sin(h)-q.z*cos(h));wp=vec3(ia.x,ia.y*EX,ia.z)+w;gl_Position=PV*vec4(wp,1.);}`,
 `#version 300 es
-precision highp float;in vec3 wp;in float al,fl;in vec3 cl,ca;in float pt;out vec4 o;${COMMON}
+precision highp float;in vec3 wp;in float al,fl;in vec3 cl,ca;in float pt;out vec4 o;uniform vec4 rb;uniform vec3 vl;${COMMON}
+${CLOUD}
+// how much cloud lies between here and the eye (vl = its base and top, and how thick a layer is). The cloud drawn later is thin enough to see the ground
+// through, and dark hulls, drawn large from far off, would show through it as though they sailed on top
+float veil(){if(vl.z<.01||cam.y<vl.x)return 0.;float t=1.;for(int i=0;i<4;i++){float l=float(i)/3.,y=mix(vl.x,vl.y,l);if(cam.y<=y||wp.y>=y)continue;
+  vec2 q=mix(cam.xz,wp.xz,(cam.y-y)/(cam.y-wp.y));t*=1.-bank(q,(q-rb.xy)/(rb.zw-rb.xy),l)*vl.z;}return smoothstep(.02,.28,1.-t);}
 // parts: 0 livery, 1 glass, 2 roof, 3 running gear, 4 accent, 5 white, 6 head lights + sign (lead car), 7 tail lights (last car), 8 shingle, 9 grey trim, 10 weathered (silvered) livery
 void main(){vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cam-wp)<0.)n=-n;
   vec3 V=normalize(cam-wp),L=sunL();float sh=clamp(dot(n,L),0.,1.),D=dayF(),Nn=nightF();int k=int(pt+.5);
@@ -281,8 +296,8 @@ void main(){vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cam-wp)<0.)n=-n;
     c=mix(c,vec3(1.,.84,.58)*.85,Nn*.85);}                                   // cabins lit at night
   if(k==6)c=mix(vec3(1.,.8,.5)*.75,vec3(1.,.93,.72)*1.5,Nn);
   if(k==7)c=mix(vec3(.55,.07,.05),vec3(1.,.14,.08)*1.3,Nn);
-  o=vec4(fogit(c,wp),al*edgeA(wp.xz));}`,
-['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','dr','mn','EX']);
+  float vA=al*edgeA(wp.xz)*(1.-veil());if(vA<.02)discard;o=vec4(fogit(c,wp),vA);}`,
+['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','dr','mn','EX','rb','vl','ft']);
 // trees: one low-poly shape, instanced, that each kind bends to its own outline. p = angle (turns), step up the outline (0-1 trunk, 2.. crown);
 // ia = x, z in the tile (0..1), ground (1/4 m); ib = height (1/4 m), kind (0 broadleaf, 1 conifer, 2 palm), a random number, how far the crown can
 // reach before it meets a building (1/8 m)
@@ -331,15 +346,9 @@ const SH=prog(`#version 300 es
 in vec2 q;uniform mat4 PV;uniform vec4 rb;uniform float hy,EX;out vec3 wp;out vec2 uv;
 void main(){uv=q*.5+.5;wp=vec3(mix(rb.x,rb.z,uv.x),hy*EX,mix(rb.y,rb.w,uv.y));gl_Position=PV*vec4(wp,1.);}`,
 `#version 300 es
-precision highp float;in vec3 wp;in vec2 uv;out vec4 o;uniform sampler2D ft;uniform vec3 fcol;uniform float lay,la;${COMMON}
-// the weather field is a 1.5 km grid: cubic B-spline filtering, or its cells show as facets
-float field(vec2 u){vec2 S=vec2(textureSize(ft,0)),x=u*S-.5,f=fract(x);x-=f;vec2 f2=f*f,f3=f2*f,w0=(1.-f)*(1.-f)*(1.-f)/6.,w1=(4.-6.*f2+3.*f3)/6.,w3=f3/6.,w2=1.-w0-w1-w3,
-  a=w0+w1,b=w2+w3,p0=(x-.5+w1/a)/S,p1=(x+1.5+w3/b)/S;
-  return (texture(ft,p0).r*a.x+texture(ft,vec2(p1.x,p0.y)).r*b.x)*a.y+(texture(ft,vec2(p0.x,p1.y)).r*a.x+texture(ft,p1).r*b.x)*b.y;}
-void main(){float f=field(uv);if(f<.02)discard;vec2 p=wp.xz-dr.xy;
-  p+=(texture(nz,p*.00013+tim*.0002).rg-.5)*1500.+(texture(nz,p*.0009-tim*.0006).ba-.5)*190.;   // stirred, so banks curl and fray
-  float n=((texture(nz,p*.0000931+lay*.13).r-.5)*.62+(texture(nz,p*.00047+lay*.29).g-.5)*.4+(texture(nz,p*.0031+lay*.41).b-.5)*.2+(texture(nz,p*.017).a-.5)*.08)*1.15+.5,th=1.08-f*.95;
-  float a=smoothstep(th-.14,th+.13,n)*la*edgeA(wp.xz);if(a<.004)discard;
+precision highp float;in vec3 wp;in vec2 uv;out vec4 o;uniform vec3 fcol;uniform float lay,la;${COMMON}
+${CLOUD}
+void main(){float a=bank(wp.xz,uv,lay)*la*edgeA(wp.xz);if(a<.004)discard;
   vec3 c=fcol*mix(.8,1.04,lay)+vec3(.24,.15,.07)*nightF()*(1.-lay*.5);    // brighter on top; city light glowing up through it at night
   o=vec4(fogit(c,wp),a);}`,
 ['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','dr','mn','EX','rb','hy','ft','fcol','lay','la']);
@@ -882,7 +891,7 @@ let HOL=holiday(Date.now());setInterval(()=>HOL=holiday(Date.now()),15000);
 // the preview row (?show): each button turns one event on and takes the camera to where it is best seen; no reload
 const SEE={christmas:[37.7958,-122.3975,322,13,1900],newyear:[37.7975,-122.3890,285,9,2700],july4:[37.8115,-122.4180,195,7,3000],giants:[37.7781,-122.3880,300,17,1300],quakes:[37.7800,-121.9650,20,48,24000],
  lunar:[37.7940,-122.4063,342,40,620],420:[37.7598,-122.4266,18,24,1150],pride:[37.7683,-122.4309,221,24,4000],fleet:[37.8125,-122.4240,200,8,2300],breakers:[37.7758,-122.4310,258,46,1300],halloween:[37.7935,-122.4006,322,22,1150],eye:[37.7580,-122.4480,58,10,1900],
- radar:[37.78,-122.40,20,46,42000],fire:[37.868,-121.925,60,24,8000],outage:[37.7625,-122.4870,60,34,3600],fair:[37.7646,-122.4657,20,36,620],games:[37.7690,-122.3880,330,24,1500],moon:[37.8080,-122.4080,84,24,5200],sky:[37.8010,-122.3890,118,7,5200],whales:[37.6420,-122.5060,120,30,4200],karl:[37.8190,-122.4760,250,16,6500],parrots:[37.8026,-122.4040,320,24,1500],mavericks:[37.4914,-122.5078,226,9,520],siren:[37.7680,-122.4350,20,42,11000]};
+ radar:[37.78,-122.40,20,46,42000],fire:[37.868,-121.925,60,24,8000],outage:[37.7625,-122.4870,60,34,3600],fair:[37.7646,-122.4657,20,36,620],games:[37.7690,-122.3880,330,24,1500],moon:[37.8080,-122.4080,84,24,5200],sky:[37.8010,-122.3890,118,7,5200],whales:[37.6420,-122.5060,120,30,4200],karl:[37.8190,-122.4760,250,16,6500],parrots:[37.8026,-122.4040,320,24,1500],mavericks:[37.4915,-122.5080,226,10,400],siren:[37.7680,-122.4350,20,42,11000]};
 function preview(k){setShow(k);const night=['christmas','newyear','july4','giants','lunar','pride','halloween','moon','sky','outage','games'].includes(k),noon=['fleet','420','breakers','fair','fire','whales','karl','parrots','mavericks'].includes(k);if(k==='fleet')jtS=true;if(k==='halloween')[SEE.halloween,SEE.eye]=[SEE.eye,SEE.halloween];sunAt=night?-15:noon?34:null;pollRadar();setTimeout(pollNow,0);skT=0;
   HOL=holiday(Date.now());HRT=-99;pollGame().then(()=>{if(k==='giants')HRT=performance.now()/1000+1});pollCity();
   const v=SEE[k];if(v){if(!free)enterExplore();if(free){unfollow();const[tx,tz]=toXZ(v[0],v[1]);Object.assign(free,{tx,tz,hd:v[2],pt:v[3],d:v[4],up:0})}}else if(free)exitExplore();
@@ -1078,7 +1087,7 @@ function stepCity(t0,put,Nn,eye,room){const t=reduce?20:t0;
   // whales blow now and then
   if(WILD.length&&wildOn())for(const w of WILD)if(w.vis&&/whale/i.test(w.n)&&!w.g&&room()>14){const d=Math.hypot(w.x-eye[0],eye[1],w.z-eye[2]),u=reduce?.35:((t+(w.id%50)*.3)%6.5)/2.6;if(u<1)for(let k=0;k<12;k++){const h=k/11,a=k*2.4;put(w.x+Math.cos(a)*(2+h*9)*(.5+u),(3+h*34*Math.sin(Math.min(1,u*1.6)*1.57))/EX,w.z+Math.sin(a)*(2+h*9)*(.5+u),Math.max(3,Math.min(20,(5200+h*7000)/d)),.92,.97,1,.75*(1-u))}}}
 // what the locals know (locals.js)
-const LC=makeLocals({gl,prog,COMMON,toXZ,land,coarse,earcut}),lmOf=n=>LM.find(L=>L.n===n),KARL=lmOf('Karl the Fog'),FLK=lmOf('The wild parrots'),SRN=lmOf('This is a test'),MAV=lmOf('Mavericks'),WHQ=[];
+const drawWave=makeWave({gl,prog,COMMON,PATCH}),LC=makeLocals({gl,prog,COMMON,toXZ,land,coarse,earcut}),lmOf=n=>LM.find(L=>L.n===n),KARL=lmOf('Karl the Fog'),FLK=lmOf('The wild parrots'),SRN=lmOf('This is a test'),MAV=lmOf('Mavericks'),WHQ=[];
 const capOf=(L,c)=>{if(L.cap===c)return;L.cap=c;L.el.querySelector('span').innerHTML=esc(L.n)+(c?`<small>${esc(c)}</small>`:'');L.w=0};
 const KSP=[[37.8155,-122.4830],[37.7880,-122.5110],[37.7600,-122.5080],[37.7560,-122.4620]].map(q=>toXZ(...q)),SRNS=[[37.8023,-122.4058],[37.7925,-122.4160],[37.7793,-122.4193],[37.7544,-122.4477],[37.7599,-122.4269],[37.7694,-122.4862],[37.7430,-122.4860],[37.7390,-122.4165],[37.7780,-122.4960],[37.7195,-122.4400]].map(q=>toXZ(...q));
 let lcT=0,srnA=-1,srN=0;const srA=new Float32Array(SRNS.length*3*48*24),srVao=gl.createVertexArray(),srBuf=gl.createBuffer();
@@ -1092,7 +1101,7 @@ function stepLocals(t0,dt,put,Nn,eye,room){const t=reduce?17:t0,sea=FORCE==='mav
     // Tuesday, noon
     const n=new Date(new Date().toLocaleString('en-US',{timeZone:'America/Los_Angeles'})),sec=n.getHours()===12&&n.getDay()===2?n.getMinutes()*60+n.getSeconds():-1;srnA=FORCE==='siren'?t0%60:sec>=0&&sec<90?sec:-1;SRN.hide=srnA<0}
   LC.cars.length=0;for(const q of WHQ)LC.cars.push(q);WHQ.length=0;
-  LC.step({t,dt:reduce?0:dt,eye,night:Nn,ws:SW.ws,sea,breaking:big,game:GAME&&GAME.state==='Live',homer:t0-HRT,put,room,px:2*Math.tan(FOV/2)/Hh,EX});
+  LC.step({t,dt:reduce?0:dt,eye,night:Nn,ws:SW.ws,sea,breaking:big,depth:-elevA(...LC.XZ.mavericks),game:GAME&&GAME.state==='Live',homer:t0-HRT,put,room,px:2*Math.tan(FOV/2)/Hh,EX});
   FLK.hide=!LC.flock;if(LC.flock){FLK.x=LC.flock.x;FLK.z=LC.flock.z;FLK.g=LC.flock.g;FLK.hm=LC.flock.h}
   // the siren: rings going out over the city from ten hills
   srN=0;if(srnA>=0&&!reduce){let k=0;for(const[x,z]of SRNS)for(let r=0;r<3;r++){const u=((t0/4.2+r/3)%1),R=60+u*1500,al=.9*(1-u)*(1-u);const w=Math.max(9,camS.d*.0032),Q=[];for(let i=0;i<48;i++){const a=i/48*6.2832,px=x+Math.cos(a)*R,pz=z+Math.sin(a)*R,y=land(px,pz)+34/EX;Q.push([px,y,pz,px+Math.cos(a)*w,pz+Math.sin(a)*w])}
@@ -1667,6 +1676,7 @@ function offShore(x,z,h,L,W){let n0=hits(x,z,h,L,W),o=[0,0];if(!n0)return o;cons
 function roomAt(x,z){for(const r of[12,24,40,60,90,130,180,240])for(let k=0;k<8;k++){const a=k*Math.PI/4,px=x+Math.cos(a)*r,pz=z+Math.sin(a)*r;if(!wetAt(px,pz)||deckAt(px,pz)!=null)return r*.8}return 240}
 function sized(b,x,z,f,L,t){if(f<=1)return 1;if(b.rm==null||t>b.rt){const r=roomAt(x,z);b.rt=t+1+Math.random();b.rm=b.rm==null?r:b.rm+(r-b.rm)*.5}return Math.max(1,Math.min(f,b.rm*2/L))}
 const fkey=n=>String(n||'').toUpperCase().replace(/[^A-Z]/g,'');
+const shA=()=>SW.k*SW.k*(3-2*SW.k)*.42*(.22+.78*sm(700,7000,camS.d));   // one layer of the cloud sheet
 function stepBoats(t,dt,eye,PV,W,Hh){if(!SHIPS.size)return;let nudge=4;const kpx=2*Math.tan(FOV/2)/Hh,k=reduce?1:1-Math.exp(-dt*.7),fb=fol&&fol.b?SHIPS.get(fol.b):null;
   // the ferries 511 already tracks (fresher there) are not drawn twice
   const dup=new Set(),fp=[];for(const v of TV.values())if(v.ferry&&!v.gone&&v.cx!=null){dup.add(fkey(v.vid));fp.push(v)}dup.delete('');
@@ -1873,6 +1883,7 @@ async function buildCity(){
     const c=isCoral(cx,cz,t);if(c<0)continue;let mh=t.m;if(c&&mh>20&&mh<22)mh=0; // Golden Gate legs: OSM starts them at the deck pier
     let top=null;if(t.t<1){top=new Float64Array(n*2);for(let k=0;k<n;k++){top[k*2]=cx+(flat[k*2]-cx)*t.t;top[k*2+1]=cz+(flat[k*2+1]-cz)*t.t}}
     if(t.h>100&&EC.some(q=>Math.hypot(q[0]-cx,q[1]-cz)<48))ECB.push([Array.from(flat.subarray(0,n*2)),Math.max(0,t.b),t.h]);   // outlined in lights in December
+    if(t.l){let lo=1e9,hi=0;for(let k=0;k<n;k++){const y=land(flat[k*2],flat[k*2+1]);lo=Math.min(lo,y);hi=Math.max(hi,y)}if(!(coarse&&t.h<9))emit(flat,n,lo,0,t.h,null,null,hi);continue}
     emit(flat,n,Math.max(0,t.b),mh,t.h,top,c?IC:null)}
   for(const q of prisms){q.ring.forEach((r,k)=>{flat[k*2]=r[0];flat[k*2+1]=r[1]});emit(flat,4,q.base,0,q.h,null,GRP[q.coral])}
   const A4=new Float64Array(8),B4=new Float64Array(8);
@@ -2180,8 +2191,9 @@ function frame(now){
   drawSky(NS,xA,yA,Nn,PV,eye);stepWater(now);
   gl.useProgram(B.p);gl.uniform1f(B.U.fe,HOL.mode);
   gl.useProgram(T.p);setC(T.U);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,wtex);gl.activeTexture(gl.TEXTURE0);gl.uniform1i(T.U.wt,1);gl.uniform4f(T.U.rb,...RB);gl.uniform1i(T.U.ca,4);gl.uniform1i(T.U.rt,5);gl.uniform1f(T.U.rk,rdK);gl.uniform4f(T.U.st,...NS.s,NS.sw);gl.uniform4f(T.U.cb,...CAN);
-  {const sb=WA.sw.dir*Math.PI/180;gl.uniform4f(T.U.tw,GATE[0],GATE[1],reduce?0:curAt(Date.now()),WA.ax);gl.uniform4f(T.U.sw,-Math.sin(sb),Math.cos(sb),WA.sw.h,Math.max(4,WA.sw.t))}
-  {const w=Math.min(SW.ws,14);gl.uniform4f(T.U.oc,Math.cos(SW.a),Math.sin(SW.a),Math.sqrt(.01+.0058*w)*SW.sea,0);gl.uniform1i(T.U.ow,2);   // rms slope: Cox & Munk
+  const seaU=U=>{const sb=WA.sw.dir*Math.PI/180;gl.uniform4f(U.tw,GATE[0],GATE[1],reduce?0:curAt(Date.now()),WA.ax);gl.uniform4f(U.sw,-Math.sin(sb),Math.cos(sb),WA.sw.h,Math.max(4,WA.sw.t));
+    const w=Math.min(SW.ws,14);gl.uniform4f(U.oc,Math.cos(SW.a),Math.sin(SW.a),Math.sqrt(.01+.0058*w)*SW.sea,0);gl.uniform1i(U.ow,2)};   // rms slope: Cox & Munk
+  seaU(T.U);{
     // the small fast waves every other frame, the longer ones less often; from high up, where none can be made out, rarely
     if(!reduce){const f=ocK++;if(camS.d<9000)OCN.update([2,1,2,0][f&3],t);else if(f%10===0)OCN.update(f/10%3,t)}}
   gl.uniform2i(T.U.N,NX,NZ);gl.uniform2f(T.U.O,X0,Z0);gl.uniform1f(T.U.C,CELL);
@@ -2211,6 +2223,7 @@ function frame(now){
     gl.uniform1f(B.U.coral,4);gl.drawElements(gl.TRIANGLES,bLk,gl.UNSIGNED_INT,bLkOff*4)}
   drawTrees(t,eye,setC,offScreen);LC.draw(setC,eye);
   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+  if(LC.wave)drawWave(LC.wave.sets,LC.wave.depth,setC,seaU);
   gl.useProgram(LN.p);setC(LN.U);gl.bindVertexArray(lVao);gl.uniform1f(LN.U.lift,0);gl.uniform1f(LN.U.ef,1);
   gl.uniform3f(LN.U.col,.95+.05*Nn,.99-.24*Nn,.98-.54*Nn);gl.uniform1f(LN.U.am,1+.9*Nn);if(!stVao)gl.drawArrays(gl.LINES,0,roadCount);
   // bridge decks and cables leave no depth behind, so they are drawn after the ships and trains: what is behind a cable stays behind it
@@ -2251,7 +2264,7 @@ function frame(now){
   for(const L of LH){const ph=(t/5)%1,fl=reduce?1:Math.exp(-Math.pow((ph-.1)/.035,2));put(L.x,L.g+L.h/EX,L.z,3+6*fl,1,.96,.85,(.3+.7*Nn)*(.2+.8*fl))}
   const flq=stepFlights(t,dt,put,Nn,eye);stepEvents(t,put,Nn,eye,()=>NP-q);stepScenes(t,put,Nn,eye,()=>NP-q);stepCity(t,put,Nn,eye,()=>NP-q);stepRoads(t,put,Nn,()=>NP-q);stepTransit(t,dt,eye,PV,W,Hh);stepBoats(t,dt,eye,PV,W,Hh);stepTaco(eye);stepLocals(t,dt,put,Nn,eye,()=>NP-q);
   wq=boatWakes(ferryWakes(wq));
-  if(tvN){gl.depthMask(true);gl.useProgram(VH.p);setC(VH.U);gl.bindVertexArray(vhVao);gl.bindBuffer(gl.ARRAY_BUFFER,vhBuf);
+  if(tvN){gl.depthMask(true);gl.useProgram(VH.p);setC(VH.U);gl.uniform4f(VH.U.rb,...RB);gl.uniform3f(VH.U.vl,SW.base,SW.top,ffOk?shA():0);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,ftex);gl.uniform1i(VH.U.ft,0);gl.bindVertexArray(vhVao);gl.bindBuffer(gl.ARRAY_BUFFER,vhBuf);
     for(let m=0;m<VI.length;m++)if(VN[m]){gl.bufferSubData(gl.ARRAY_BUFFER,0,VI[m],0,VN[m]*16);gl.drawArraysInstanced(gl.TRIANGLES,VMOD.R[m][0],VMOD.R[m][1],VN[m])}
     gl.depthMask(false);gl.useProgram(LN.p);setC(LN.U)}
   if(plN){gl.depthMask(true);gl.useProgram(PL.p);setC(PL.U);gl.bindVertexArray(plVao);gl.bindBuffer(gl.ARRAY_BUFFER,plBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,plI,0,plN*8);
@@ -2287,7 +2300,7 @@ function frame(now){
   gl.bindVertexArray(fVao);gl.bindBuffer(gl.ARRAY_BUFFER,fBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,fArr);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,FOG.length);
   if(pfN){const v=1-.6*Nn;gl.uniform3f(FG.U.fcol,...(HOL.fleet?[.97*v,.98*v,v]:[.84*v,.9*v,.82*v]));gl.bindVertexArray(pfVao);gl.bindBuffer(gl.ARRAY_BUFFER,pfBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,pfA,0,pfN*7);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,pfN)}
   if(SW.k>.004&&ffOk){gl.useProgram(SH.p);setC(SH.U);gl.uniform4f(SH.U.rb,...RB);gl.uniform3f(SH.U.fcol,...fcol);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,ftex);gl.uniform1i(SH.U.ft,0);
-    gl.bindVertexArray(shVao);for(let k=0;k<4;k++){gl.uniform1f(SH.U.hy,(SW.base+(SW.top-SW.base)*k/3)/EX);gl.uniform1f(SH.U.lay,k/3);gl.uniform1f(SH.U.la,SW.k*SW.k*(3-2*SW.k)*.42*(.22+.78*sm(700,7000,camS.d)));gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}}
+    gl.bindVertexArray(shVao);for(let k=0;k<4;k++){gl.uniform1f(SH.U.hy,(SW.base+(SW.top-SW.base)*k/3)/EX);gl.uniform1f(SH.U.lay,k/3);gl.uniform1f(SH.U.la,shA());gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}}
   if(rain>.02){const B=camS.d*.7,Hr=camS.d*.45,len=Hr*.05,sp=t*(.9+rain*.4),g0=land(camS.tx,camS.tz),sx=SW.wu*.03*len,sz=SW.wv*.03*len;
     for(let k=0;k<RNN;k++){const r=RNS[k],y=g0+((r[1]-sp*r[3])%1+1)%1*Hr,x=camS.tx+(r[0]-.5)*2*B,z=camS.tz+(r[2]-.5)*2*B,al=.26*r[3]*(rdK>.5?Math.min(1,rainAt(x,z)*2.4)*rdK:rain);
       rnA.set([x,y,z,al,x+sx,y-len,z+sz,0],k*8)}

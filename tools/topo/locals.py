@@ -15,5 +15,7 @@ o = {N[e['id']]: g(e) for e in E if e['id'] in N}
 o['beds'] = [g(e) for e in E if e['tags'].get('leisure') == 'garden']
 o['steps'] = [g(e) for e in E if e['tags'].get('highway') == 'steps']
 assert len(o) == 9 and len(o['beds']) > 8
+try: o['deyoung'] = json.load(open(sys.argv[1] + '/locals.json'))['deyoung']      # later.py puts it there
+except (OSError, KeyError): pass
 json.dump(o, open(sys.argv[1] + '/locals.json', 'w'), separators=(',', ':'))
 print({k: len(v) for k, v in o.items()})
