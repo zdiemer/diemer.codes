@@ -253,11 +253,11 @@ void main(){float h=ia.w,pc=cos(ic.w),ps=sin(ic.w);vec3 q=p.xyz*vec3(ib.y,ib.z,i
   vec3 w=vec3(q.x*cos(h)+q.z*sin(h),q.y,q.x*sin(h)-q.z*cos(h));wp=vec3(ia.x,ia.y*EX,ia.z)+w;gl_Position=PV*vec4(wp,1.);}`,
 `#version 300 es
 precision highp float;in vec3 wp;in float al,fl;in vec3 cl,ca;in float pt;out vec4 o;${COMMON}
-// parts: 0 livery, 1 glass, 2 roof, 3 running gear, 4 accent, 5 white, 6 head lights + sign (lead car), 7 tail lights (last car)
+// parts: 0 livery, 1 glass, 2 roof, 3 running gear, 4 accent, 5 white, 6 head lights + sign (lead car), 7 tail lights (last car), 8 shingle, 9 grey trim, 10 weathered (silvered) livery
 void main(){vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cam-wp)<0.)n=-n;
   vec3 V=normalize(cam-wp),L=sunL();float sh=clamp(dot(n,L),0.,1.),D=dayF(),Nn=nightF();int k=int(pt+.5);
   if(k==6&&mod(fl,2.)<.5)k=0;if(k==7&&fl<1.5)k=0;
-  vec3 b=k==2?mix(cl,vec3(.78,.8,.8),.55):k==3?vec3(.05,.055,.06):k==4?ca:k==5?vec3(.86,.88,.88):cl;
+  vec3 b=k==2?mix(cl,vec3(.78,.8,.8),.55):k==3?vec3(.05,.055,.06):k==4?ca:k==5?vec3(.86,.88,.88):k==8?vec3(.36,.38,.34):k==9?vec3(.47,.48,.48):k==10?mix(cl,vec3(.62,.6,.56),.5):cl;
   vec3 c=b*(vec3(.5)+.6*sh*D*sunC()*csh(wp.xz))*mix(1.,.45,Nn);
   if(k==1){float F=.06+.94*pow(1.-max(dot(n,V),0.),5.);
     c=mix(vec3(.035,.06,.075),bg*1.15+.04,F*.75+.12)+sunC()*pow(max(dot(reflect(-L,n),V),0.),80.)*D*.9;
@@ -1384,7 +1384,7 @@ function stepBoats(t,dt,eye,PV,W,Hh){if(!SHIPS.size)return;let nudge=4;const kpx
     vput(b.m,b.dx,y,b.dz,b.dh,b.L*f,b.W*f,Math.min(b.H*f,Math.max(b.H,55)),fa,b.c1,roll,b.c2,3)}
   tvN=VN.reduce((a,b)=>a+b,0)}
 const TACO=toXZ(37.597185,-122.50375),HORNET=toXZ(37.7727,-122.3029);
-function stepTaco(eye){if(!RG||Math.hypot(TACO[0]-eye[0],eye[1],TACO[1]-eye[2])>9000)return;vput(13,TACO[0],land(...TACO),TACO[1],27*Math.PI/180,26,17,8,1,[.44,.29,.19],0,[.44,.16,.51],3);tvN++}
+function stepTaco(eye){if(!RG||Math.hypot(TACO[0]-eye[0],eye[1],TACO[1]-eye[2])>9000)return;vput(13,TACO[0],land(...TACO),TACO[1],27.5*Math.PI/180,30,24,11,1,[.5,.37,.26],0,[.86,.2,.56],3);tvN++}
 // wakes, longer behind a faster ship and wider behind a bigger one
 function boatWakes(wq){for(const b of SHIPS.values()){if(b.dx==null||!b.mv||b.a<.3||b.v<1.5||!b.vis&&b.sx==null)continue;const fx=Math.sin(b.dh),fz=-Math.cos(b.dh),y=wtr(b.dx,b.dz)+.3,st=Math.max(9,b.v*2.6+b.L*.07),sx=b.dx-fx*b.L*.48,sz=b.dz-fz*b.L*.48,hw=b.W*.3;
     for(let k=0;k<WK&&wq+24<=wArr.length;k++){const a=k*st,c=(k+1)*st,al=.45*(1-k/WK)*b.a;
@@ -1468,10 +1468,50 @@ const VMOD=(()=>{const T=[],R=[];
   // 12 cruise ship (290 x 36 m)
   model(290,36,58,()=>{const q=hull(290,36,50);prY(q,-1.5,1.2,4,4);prY(q,1.2,14,0,5);house(17.6,14,36,-128,88,7);house(15.5,36,44,-110,70,3);box(-17.9,17.9,36,38.8,74,86,1);box(-5,5,44,56,-72,-56,4);box(-11,11,44,45,-40,30,2);box(-.6,.6,44,57,60,61,5);
     for(const x of[-18,18])for(let z=-105;z<60;z+=18)box(x-.7,x+.7,17,19.6,z,z+11,4)});
-  // 13 the Taco Bell on Pacifica State Beach: brown wood under a shingled gable, glass and a deck on the ocean side (-x)
-  model(26,17,8,()=>{box(-8.5,8.5,-1.5,3.4,-13,13,0);box(-8.6,-8.4,.7,2.9,-12,12,1);box(-7.5,7.5,.7,2.8,12.9,13.1,1);box(-7.5,7.5,.7,2.8,-13.1,-12.9,1);for(let z=-12;z<12.1;z+=4)box(-8.75,-8.3,0,3.4,z-.15,z+.15,0);
-    prZ([[-9.6,3.2],[9.6,3.2],[0,7.2]],-14,14,2);box(-12.5,-8.5,-1.5,.35,-11,11,2);box(-12.6,-12.4,.35,1.3,-11,11,0);
-    box(-2.2,2.2,3.7,5.7,14,14.3,4);box(-.8,.8,4.2,5.3,14.3,14.4,6);box(11.9,12.3,-1.5,6,8,8.4,3);box(11.8,12.4,5,8.4,6.4,10,4);box(11.7,12.5,5.7,7.6,7.2,9.2,6)});
+  // 13 the Taco Bell Cantina on Pacifica State Beach, from the OSM outline and photos. Model z runs up the coast (27.5°), -x faces the sea.
+  // Cedar siding (livery) under a shingled roof (8) that falls to the sea, hipped at the north end; the sign tower is silvered vertical
+  // boards (10) with the bell (accent) on its street and south faces; white pipe posts (5) on timber outriggers stand around the walls
+  // and step up the rakes; grey-railed (9) decks on the sea, north and street sides
+  model(30,24,11,()=>{
+    const ry=x=>3.3+(x+9.9)*4.9/11.1;   // the roof's west slope: eave at the sea wall, ridge at x 1.2
+    // walls: the dining room on the sea side (its west wall leans 8° off the coast) and the main block
+    prY([[-9.2,-9.8],[-4.8,-9.8],[-4.8,11],[-7.4,11],[-9.3,-3.5]],-1.5,3.3,0);box(-4.8,6.4,-1.5,3.3,-11,15.2,0);
+    // the roof, as one shell: west slope, NW and N hips, short east slope behind the street parapet
+    {const W0=[-9.9,3.3,-10.4],W1=[-9.9,3.3,11.6],R0=[1.2,8.2,-10.4],R1=[1.2,8.2,9.4],E0=[5.9,6.4,-10.4],E1=[5.9,6.4,11.6],NW=[-5.3,4.3,15.8],NE=[6.9,4.3,15.8];
+      quad(W0,W1,R1,R0,8);tri(W1,NW,R1,8);tri(R1,NW,NE,8);quad(R0,R1,E1,E0,8);tri(E1,R1,NE,8);box(1,1.4,8.1,8.4,-10.4,9.4,9)}
+    tri([-9.3,3.3,-9.85],[1.2,8.15,-9.85],[1.2,3.3,-9.85],0);   // the south gable
+    // street side: lower wing in front of the sign tower, the tower, the entry bay, the tall wall and its parapet, the rake down to the north
+    box(1,6.4,3.3,4.5,-11,-2.6,0,9);box(.4,5,4.5,9,-10.8,-3.6,10);box(.3,5.1,9,9.2,-10.9,-3.5,9);
+    box(4,6.4,3.3,4.4,-2.6,2,0,9);box(5.5,6.4,3.3,6.6,-3.6,11.6,0);box(5.4,6.5,6.6,6.75,-3.6,11.6,10);box(2.4,5.8,6.6,8.7,1.4,3.4,10);
+    quad([6.4,3.3,11.6],[6.4,6.6,11.6],[6.4,4.5,15.2],[6.4,3.3,15.2],0);
+    box(6.4,8.3,3,3.45,-3,1.9,9);box(6.4,6.47,0,2.5,-1.4,.6,3);box(6.4,6.46,.15,2.3,-1.3,.5,1);   // entry canopy and doors
+    box(6.4,6.46,.9,2.7,4.2,8.2,1);box(6.4,6.46,1,2.4,-2.3,-1.7,1);box(6.4,6.46,1.6,2.6,11.5,14,1);
+    // the bell on the tower: east face and south face
+    const bell=(f,c,y0)=>{for(const[u,v0,v1]of[[1.05,0,.25],[.9,.25,.6],[.75,.6,1.2],[.6,1.2,1.55],[.35,1.55,1.8]])f(c-u,c+u,y0+v0,y0+v1,4);
+      f(c-.45,c-.05,y0+.32,y0+.62,6);f(c-1.5,c+1.5,y0-.55,y0-.22,4)};
+    bell((a,b,y0,y1,p)=>box(5,5.12,y0,y1,a,b,p),-7.2,6.9);bell((a,b,y0,y1,p)=>box(a,b,y0,y1,-10.92,-10.8,p),2.7,6.9);
+    // sea side glass, in panes between cedar mullions; the panes stand just proud of the wall
+    const glass=(ax,az,bx,bz,n,ox,oz,y0=.9,y1=2.9)=>{for(let i=0;i<n;i++){const u0=(i+.06)/n,u1=(i+.94)/n,P=u=>[ax+(bx-ax)*u+ox,az+(bz-az)*u+oz];
+      const[p,q]=[P(u0),P(u1)];quad([p[0],y0,p[1]],[q[0],y0,q[1]],[q[0],y1,q[1]],[p[0],y1,p[1]],1)}};
+    glass(-9.2,-9.2,-9.3,-4,3,-.06,0);glass(-9.25,-2.5,-7.5,10.4,7,-.06,0);glass(-7.2,11.06,-5.1,11.06,2,0,0);glass(-4.4,15.26,5.6,15.26,4,0,0,1,2.8);
+    glass(-8.6,-9.86,-5.4,-9.86,2,0,0);
+    // decks: the sea side, the north end and the street front either side of the entry, with a boardwalk to the street
+    box(-12.6,-9.1,-1,.55,-12.5,11,10);prY([[-9.15,-2],[-7.4,11],[-7.4,12.5],[-9.15,12.5]],-1,.55,10);box(-12.6,-4.8,-1,.55,11,15.2,10);box(-12.6,6.4,-1,.55,15.2,18.2,10);
+    box(6.4,9,-1,.5,-9,9,10);box(9,13,-1,.22,-2.4,1.4,10);
+    const rail=(ax,az,bx,bz,y=.55)=>{const L=Math.hypot(bx-ax,bz-az),n=Math.max(1,Math.round(L/.6)),d=.05;const P=u=>[ax+(bx-ax)*u,az+(bz-az)*u];
+      const bar=(p,q,y0,y1,w)=>box(Math.min(p[0],q[0])-w,Math.max(p[0],q[0])+w,y0,y1,Math.min(p[1],q[1])-w,Math.max(p[1],q[1])+w,9);
+      bar(P(0),P(1),y+.98,y+1.08,.06);bar(P(0),P(1),y+.12,y+.18,.04);for(let i=0;i<=n;i++){const p=P(i/n),w=i%4===0?.08:d;bar(p,p,y,y+1,w)}};
+    rail(-12.6,-12.5,-12.6,18.2);rail(-12.6,18.2,6.4,18.2);rail(-12.6,-12.5,-9.2,-12.5);rail(6.4,15.2,6.4,18.2);
+    rail(9,-9,9,-2.4,.5);rail(9,1.4,9,9,.5);rail(6.4,-9,9,-9,.5);rail(6.4,9,9,9,.5);
+    // white pipe posts on timber outriggers, standing a metre off the wall and stepping up with the roof
+    const post=(x,z,top,wx,wz)=>{box(x-.17,x+.17,-1,top,z-.17,z+.17,5);const y=top-1.5;
+      box(Math.min(x,wx)-.2,Math.max(x,wx)+.2,y-.32,y,Math.min(z,wz)-.16,Math.max(z,wz)+.16,10)};
+    for(const[z,t]of[[-8.6,6.1],[-3.3,8],[2.3,9.8],[7,9.8],[12.6,7.6]])post(7.35,z,t,6.2,z);         // street side
+    for(const x of[-8,-4.6,-1.3])post(x,-11,ry(x)+1.4,x,-9.8);                                    // south gable
+    for(const x of[-3.6,.8,5])post(x,16.15,6,x,15);                                                // north end
+    for(const z of[-7,-.5,5.5])post(-10.35,z,5,-9,z);                                              // sea side
+    box(.1,5,-1.5,2.5,-14.2,-11,0,10);   // the store shed off the south wall
+  });
   return{V:new Float32Array(T),R}})();
 const vhVao=gl.createVertexArray();gl.bindVertexArray(vhVao);
 gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,VMOD.V,gl.STATIC_DRAW);
