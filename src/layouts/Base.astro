@@ -48,7 +48,8 @@ const nav = [
     <link rel="preload" href="/fonts/Sora-Variable.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="sitemap" href="/sitemap-index.xml" />
     <link rel="alternate" type="application/rss+xml" title="diemer.codes" href="/rss.xml" />
-    {map && <link rel="preload" href={topo('sfdata.json')} as="fetch" crossorigin />}
+    {/* the map's data, asked for before the script arrives. Not a preload: iPhones fetched the 3.5 MB again instead of using it */}
+    {map && <script is:inline define:vars={{ u: topo('sfdata.json') }}>(window.sfdata = fetch(u)).catch(() => {});</script>}
 
     <meta property="og:site_name" content="diemer.codes" />
     <meta property="og:type" content={ogType} />

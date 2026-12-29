@@ -23,7 +23,7 @@ const gunz=async r=>{const u=new Uint8Array(await r.arrayBuffer());return u[0]==
 const RBP=fetch(topo('region-bld.gz')).then(r=>r.ok?gunz(r):null).catch(()=>null);
 const RGP=fetch(topo('region.json')).then(r=>r.ok?r.json():null).catch(()=>null);   // Bay Area around the tile (tools/topo/region.py)
 let regionDone;const regionReady=new Promise(r=>regionDone=r);
-let R;try{R=await (await fetch(topo('sfdata.json'))).json()}catch(e){loadEl.textContent='Map data could not load.';return}
+let R;try{R=await (await (window.sfdata||fetch(topo('sfdata.json')))).json()}catch(e){loadEl.textContent='Map data could not load.';return}
 const M=R.meta,CELL=M.cell,NX=M.nx,NZ=M.nz,X0=M.x0,Z0=M.z0,X1=X0+(NX-1)*CELL,Z1=Z0+(NZ-1)*CELL;
 async function unz(b64){const s=atob(b64),n=s.length,u=new Uint8Array(n);for(let i=0;i<n;i++)u[i]=s.charCodeAt(i);
   return new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}
@@ -754,7 +754,7 @@ const SHOT=[
 ];
 SHOT.forEach(s=>{s.t=toXZ(...s.ll);if(s.f)s.f.xz=toXZ(...s.f.ll)});
 const SHOTM=SHOT.map(s=>{if(!s.m)return s;const o={...s,...s.m};o.t=toXZ(...o.ll);return o});
-const secs=[...document.querySelectorAll('main section')],cols=[...document.querySelectorAll('main .col')],hudEl=document.querySelector('.hud'),navA=[...document.querySelectorAll('nav.top ul a')];
+const secs=[...document.querySelectorAll('main section')],cols=[...document.querySelectorAll('main .col')],hudEl=document.querySelector('.hud'),navEl=document.querySelector('nav.top'),navA=[...document.querySelectorAll('nav.top ul a')];
 const ring=document.getElementById('ring'),rl=ring.querySelector('span'),hudLL=document.getElementById('ll'),hudAlt=document.getElementById('alt'),hudHdg=document.getElementById('hdg'),exEl=document.getElementById('ex');
 let EX=2,exT=2;   // vertical exaggeration of the land: 1, 2, 4 or 7. Buildings stand on it at their true height, bridges keep their true size.
 // Heights handed to the shaders are multiplied by EX, so a height above the ground is divided by it first: ground + h/EX
@@ -2335,6 +2335,10 @@ function frame(now){
   let under=false;if(!free){const h=hudEl.getBoundingClientRect();for(const c of cols){const b=c.getBoundingClientRect();if(b.bottom>0&&b.top<Hh)placed.push([b.left,b.top,b.right,b.bottom]);if(b.bottom>h.top&&b.top<h.bottom)under=true}}
   if(under!==frame.un)document.body.classList.toggle('under',frame.un=under);   // never under the page's own text
   placeCard(proj,placed);
+  // phones: nor under the bar, the readouts or the explore button at the top, which the map runs behind
+  if(W<=760){if(now-(frame.ut||-1e9)>250){frame.ut=now;const b=document.body.classList;
+      frame.ui=[!free&&navEl,(free||b.contains('atop'))&&hudEl,xBtn].filter(Boolean).map(e=>{const q=e.getBoundingClientRect();return[q.left,q.top,q.right,q.bottom]}).filter(q=>q[2]>q[0])}
+    placed.push(...frame.ui)}
   const free_=(r)=>placed.every(q=>r[2]<q[0]||r[0]>q[2]||r[3]<q[1]||r[1]>q[3]);
   for(const c of PQ){let r;
     if(c.L){const L=c.L;r=L.area?[c.x-L.w/2,c.y+6-L.h,c.x+L.w/2,c.y+6]:[c.x-L.w/2,c.y-24-L.h,c.x+L.w/2,c.y-24]}
