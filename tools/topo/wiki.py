@@ -11,7 +11,7 @@ from PIL import Image
 
 out = sys.argv[1]
 T = {n: n for n in ['Golden Gate Bridge', 'Sutro Tower', 'Salesforce Tower', 'Transamerica Pyramid', 'Coit Tower', 'Yerba Buena Island', 'Fort Point',
-    'Palace of Fine Arts', 'Oracle Park', 'Golden Gate Park', 'Lake Merced', 'San Francisco Bay', 'Pacific Ocean', 'Pier 39', 'Mount Tamalpais', 'Mount Diablo',
+    'Palace of Fine Arts', 'Oracle Park', 'Chase Center', 'Golden Gate Park', 'Lake Merced', 'San Francisco Bay', 'Pacific Ocean', 'Pier 39', 'Mount Tamalpais', 'Mount Diablo',
     'San Bruno Mountain', 'Montara Mountain', 'Mission Peak', 'Windy Hill', 'Point Bonita Lighthouse', 'Marin County Civic Center',
     'Hoover Tower', 'Apple Park', 'Googleplex', 'SAP Center', 'Cow Palace', 'Muir Woods', 'Lake Merritt', 'San Pablo Bay', 'Suisun Bay', 'USS Hornet',
     'Port of Oakland', 'Oakland City Hall', 'Dumbarton Bridge', 'Ring Mountain', 'Vollmer Peak', 'Grizzly Peak']}

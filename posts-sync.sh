@@ -31,6 +31,9 @@ while :; do
   if [ $((n % (120 / EVERY))) -eq 0 ]; then node bikes.mjs "$SITE/data/bikes.json" || true; fi
   # wildlife sightings: every three hours, and not waited for, since it asks one page a second at most
   if [ $((n % (10800 / EVERY))) -eq 0 ]; then node wildlife.mjs "$SITE/data/wildlife.json" & fi
+  # power outages, street events, wildfires, games, the space station: every minute (each part keeps its own pace); rain radar every five
+  if [ $((n % (60 / EVERY))) -eq 0 ]; then node city.mjs "$SITE/data/city.json" || true; fi
+  if [ $((n % (300 / EVERY))) -eq 0 ]; then node radar.mjs "$SITE/data/radar.json" || true; fi
   # freeway speeds, incidents and closures: Caltrans has a new five minutes every five minutes
   if [ $((n % (300 / EVERY))) -eq 0 ]; then node traffic.mjs "$SITE/data/traffic.json" || true; node roads.mjs "$SITE/data/roads.json" || true; fi
   n=$((n + 1))

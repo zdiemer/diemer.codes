@@ -21,6 +21,10 @@ and fast. Regenerate it only when the sources change.
 | Oakland's port cranes, Pier 39's deck and docks, the Dumbarton, Carquinez and Benicia bridge lines (added to `islands.json` by `extras.py`) | © OpenStreetMap contributors via Overpass |
 | Trees: how wooded each 50 m is (`canopy.gz`), and the trees themselves in 4 km tiles fetched as the camera nears them (`trees/`, `trees.py`) | [Canopy height map](https://registry.opendata.aws/dataforgood-fb-forests/), Meta and World Resources Institute, CC BY 4.0, imagery © 2016 Maxar; the city's own from DataSF's [Street Tree List](https://data.sfgov.org/d/tkzw-k3nq) |
 | Live: wildlife sightings (`/wildlife.json`, `wildlife.mjs`, every three hours); photos load from iNaturalist's open data bucket | [iNaturalist](https://www.inaturalist.org), each photo CC0, CC BY or CC BY-NC |
+| Chase Center, newer than the survey (added to `sfdata.json` by `arena.py`) | © OpenStreetMap contributors |
+| Stars to magnitude 3.9 (`stars.json`: right ascension × 10, declination × 10, (magnitude + 2) × 10) | [d3-celestial](https://github.com/ofrohn/d3-celestial), BSD |
+| Live: rain radar (`/radar.json`, `radar.mjs`, every five minutes) | NOAA/NCEP `conus_bref_qcd` |
+| Live: `/city.json` (`city.mjs`, every minute, each part at its own pace): power outages, street events, wildfires, Chase Center and Levi's games, the space station's orbit | Cal OES; DataSF `8x25-yybr`; NIFC WFIGS; ESPN's scoreboard (undocumented, so it may change); wheretheiss.at |
 | Live ships (not stored; nginx proxies `/boats.json`) | [Open Waters AIS](https://openwaters.io/ais/), with AISHub: credit on the map, no passing on of the raw data. AIS-catcher's `ships.json` works in its place |
 | Flight routes by callsign, one file per airline, Americas + Pacific rim (`routes/`, `routes.py`) | [Virtual Radar Server standing data](https://github.com/vradarserver/standing-data) (CC0, crowd-sourced) |
 | Live aircraft (not stored; nginx proxies `/flights.json`) | [adsb.fi](https://adsb.fi) open data, personal non-commercial use |

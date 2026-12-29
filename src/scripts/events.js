@@ -5,7 +5,7 @@ const PARTS = new Intl.DateTimeFormat('en-US', { timeZone: TZ, year: 'numeric', 
 export const sfNow = (ms) => { const o = {}; for (const p of PARTS.formatToParts(new Date(ms))) o[p.type] = +p.value; return o; };
 
 // ?show opens a row of buttons for seeing these out of season; ?show=giants (or any other id here) starts on that one
-export const SHOWN = [['', 'Today'], ['newyear', 'New Year’s'], ['lunar', 'Lunar New Year'], ['420', '4/20'], ['breakers', 'Bay to Breakers'], ['pride', 'Pride'], ['july4', 'Fourth of July'], ['fleet', 'Fleet Week'], ['halloween', 'Halloween'], ['christmas', 'Christmas'], ['giants', 'Giants game'], ['quakes', 'Earthquakes'], ['smoke', 'Wildfire smoke']];
+export const SHOWN = [['', 'Today'], ['newyear', 'New Year’s'], ['lunar', 'Lunar New Year'], ['420', '4/20'], ['breakers', 'Bay to Breakers'], ['pride', 'Pride'], ['july4', 'Fourth of July'], ['fleet', 'Fleet Week'], ['halloween', 'Halloween'], ['christmas', 'Christmas'], ['giants', 'Giants game'], ['quakes', 'Earthquakes'], ['smoke', 'Wildfire smoke'], ['radar', 'Rain radar'], ['fire', 'Wildfire'], ['outage', 'Power cut'], ['fair', 'Street fair'], ['games', 'Chase Center'], ['moon', 'Moon on the bay'], ['sky', 'Space station'], ['whales', 'Whales']];
 const asked = new URLSearchParams(location.search).get('show');
 export const PREVIEW = asked !== null;
 export let FORCE = SHOWN.some(([k]) => k && k === asked) ? asked : null;
@@ -112,6 +112,17 @@ export async function fetchGame() {
   const cap = off ? `${them}: ${off[0].toLowerCase()}` : st === 'Live' ? `${them} ${a}, Giants ${h}${l.currentInningOrdinal ? ` · ${l.inningState || ''} ${l.currentInningOrdinal}` : ''}`
     : st === 'Final' ? `Final: ${h > a ? `Giants ${h}, ${them} ${a}` : `${them} ${a}, Giants ${h}`}` : `${them}, ${when}`;
   return { state: off ? 'Off' : st, cap, hr: (g.scoringPlays || []).filter((q) => q.result?.event === 'Home Run' && q.about?.halfInning === 'bottom').length };
+}
+
+// ---------- the city feed (city.mjs), made up for the previews ----------
+export function demoCity(real) {
+  const now = Math.round(Date.now() / 1000), P = (d) => ({ at: now, d }), D = { ...real };
+  const blob = (la, lo, r, k) => Array.from({ length: 40 }, (_, i) => { const a = (i / 40) * 6.2832, q = r * (0.75 + 0.2 * Math.sin(a * 3 + k) + 0.12 * Math.sin(a * 7 + k * 2)); return [lo + (q * Math.cos(a)) / 88000, la + (q * Math.sin(a)) / 111000]; }).flat();
+  if (FORCE === 'fire') D.fire = P([['Demo Fire', 1840, 15, now - 30000, 37.872, -121.935, [blob(37.872, -121.935, 1900, 1)]]]);
+  if (FORCE === 'outage') D.out = P([[4210, now + 9000, 0, [-122.4945, 37.7535, -122.4770, 37.7543, -122.4764, 37.7480, -122.4940, 37.7472]], [320, 0, 0, blob(37.7785, -122.4620, 330, 2)]]);
+  if (FORCE === 'fair') D.ev = P([['Demo Street Fair', 'market', now - 7200, now + 9000, [[-122.4662, 37.7637, -122.4664, 37.7655], [-122.4662, 37.7637, -122.4651, 37.7638], [-122.4673, 37.7637, -122.4662, 37.7637]]]]);
+  if (FORCE === 'games') D.game = P([['chase', 'Warriors', 'in', 'demo · Suns 98, Warriors 104 · 4th', now]]);
+  return D;
 }
 
 // ---------- weather alerts for the city: the most serious one, in effect or coming ----------
