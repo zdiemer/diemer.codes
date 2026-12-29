@@ -696,9 +696,9 @@ let lmk=null,WIKI=null;   // the landmark whose card is open; what the cards say
 const cardEl=document.getElementById('card'),OCC=['','Many seats','A few seats','Standing room','Packed','Full'];let hlN=0;
 if(cardEl)cardEl.querySelector('button').onclick=()=>{lmk=null;fol?unfollow():card()};
 fetch('/topo/wiki.json').then(r=>r.ok?r.json():null).then(d=>{WIKI=d}).catch(()=>{});
-const landmarkAt=(x,y)=>{if(!WIKI)return null;const p=coarse?9:3;return LM.find(L=>L.vis&&L.r_&&WIKI[L.n]&&x>L.r_[0]-p&&x<L.r_[2]+p&&y>L.r_[1]-p&&y<L.r_[3]+p)||null};
-function openLandmark(L){if(fol)unfollow();lmk=L;lmkY=scrollY;card()}
-let lmkY=0;addEventListener('scroll',()=>{if(lmk&&!free&&Math.abs(scrollY-lmkY)>90){lmk=null;card()}},{passive:true});
+const landmarkAt=(x,y)=>{if(!WIKI||!free)return null;   // landmark cards open only while exploring the whole map
+  const p=coarse?9:3;return LM.find(L=>L.vis&&L.r_&&WIKI[L.n]&&x>L.r_[0]-p&&x<L.r_[2]+p&&y>L.r_[1]-p&&y<L.r_[3]+p)||null};
+function openLandmark(L){if(fol)unfollow();lmk=L;card()}
 function landmarkCard(){const w=WIKI[lmk.n];hlN=0;document.body.classList.add('following');
   cardEl.querySelector('div').innerHTML=`${w.i?`<img src="/topo/wiki/${esc(w.i)}" width="520" height="292" alt="">`:''}<b>${esc(lmk.n)}</b><p>${esc(w.t)}</p><small><a href="${esc(w.u)}" target="_blank" rel="noopener">${esc(w.n)} on Wikipedia</a> (CC BY-SA 4.0)${w.i?`<br>Photo: <a href="${esc(w.s)}" target="_blank" rel="noopener">${esc(w.by)}</a>, ${esc(w.l)}`:''}</small>`;
   cardEl.hidden=false;cardEl.scrollTop=0}
@@ -721,7 +721,7 @@ function highlight(v){if(fol.p||fol.b){hlN=0;return}const pt=v.u&&v.pat&&v.pat.p
   hlN=V.length/4;hlCol=v.c.map(c=>Math.min(1,c*1.1+.08));gl.bindBuffer(gl.ARRAY_BUFFER,hlBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(V),gl.DYNAMIC_DRAW)}
 function panF(dx,dy){unfollow();const u=free.d*2*Math.tan(FOV/2)/Hh,h=free.hd*Math.PI/180,s=1/Math.max(Math.sin(free.pt*Math.PI/180),.45);
   free.tx+=(-Math.cos(h)*dx+Math.sin(h)*dy*s)*u;free.tz+=(-Math.sin(h)*dx-Math.cos(h)*dy*s)*u;clampF()}
-function enterExplore(){if(free||!camS)return;free={tx:camS.tx,tz:camS.tz,ty:camS.ty,hd:camS.hd+azOff,pt:camS.pt,d:camS.d,fo:null};azOff=0;
+function enterExplore(){if(free||!camS)return;if(lmk){lmk=null;card()}free={tx:camS.tx,tz:camS.tz,ty:camS.ty,hd:camS.hd+azOff,pt:camS.pt,d:camS.d,fo:null};azOff=0;
   document.body.classList.add('explore');dispatchEvent(new Event('scroll'));xBtn.setAttribute('aria-pressed','true');xLbl.textContent='Back to the page';
   const el=document.documentElement;if(el.requestFullscreen&&!document.fullscreenElement)el.requestFullscreen({navigationUI:'hide'}).catch(()=>{})}
 function exitExplore(){if(!free)return;lmk=null;fol?unfollow():card();free=null;PTR.clear();document.body.classList.remove('explore');dispatchEvent(new Event('scroll'));xBtn.setAttribute('aria-pressed','false');xLbl.textContent='Explore the map';
@@ -751,7 +751,6 @@ addEventListener('pointercancel',e=>{PTR.delete(e.pointerId)});
 addEventListener('pointerup',e=>{if(free){PTR.delete(e.pointerId);if(PTR.size===2&&drag)drag.pr=pair();if(PTR.size)return;if(drag&&!drag.moved&&e.button===0){const lm=landmarkAt(e.clientX,e.clientY);if(lm){openLandmark(lm);drag=null;cv.classList.remove('drag');return}if(lmk){lmk=null;card()}
     const o=planeAt(e.clientX,e.clientY),v=o?null:transitAt(e.clientX,e.clientY),b=o||v?null:boatAt(e.clientX,e.clientY);
     if(o||v||b){follow(o?{p:[...FL].find(q=>q[1]===o)[0]}:v?{v:v.k}:{b:b.id});drag=null;cv.classList.remove('drag');return}}}
-  if(!free&&drag&&!drag.moved&&e.button===0){const lm=landmarkAt(e.clientX,e.clientY);if(lm||lmk){if(lm)openLandmark(lm);else{lmk=null;card()}drag=null;return}}
   if(drag&&!drag.moved&&pres>.3){clk=[hit[0],hit[1],0,cur?cur.d*.35:1000];clkT=performance.now()/1000}drag=null;cv.classList.remove('drag')});
 document.addEventListener('pointerleave',()=>ms.on=0);
 const footEl=document.querySelector('.foot'),onMap=()=>ms.on&&!ms.ui&&(free||!footEl||ms.sy<footEl.getBoundingClientRect().top);   // the footer is a page, not the map
