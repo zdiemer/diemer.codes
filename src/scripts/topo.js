@@ -698,7 +698,7 @@ function enterExplore(){if(free||!camS)return;free={tx:camS.tx,tz:camS.tz,ty:cam
   const el=document.documentElement;if(el.requestFullscreen&&!document.fullscreenElement)el.requestFullscreen({navigationUI:'hide'}).catch(()=>{})}
 function exitExplore(){if(!free)return;unfollow();free=null;PTR.clear();document.body.classList.remove('explore');dispatchEvent(new Event('scroll'));xBtn.setAttribute('aria-pressed','false');xLbl.textContent='Explore the map';
   if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}
-if(import.meta.env.DEV)window.__topo={chxz:CH0,bikes:v=>{bkHide=!v},get BIKES(){return BIKES},WX,land,rb:()=>[rbN,rbT.length,!!stVao],goto:o=>{if(!free)enterExplore();Object.assign(free,o);Object.assign(camS,o)},live:v=>live=v,tod:v=>{TEL.fill(v)},get TV(){return TV},get FL(){return FL},get SHIPS(){return SHIPS},follow:f=>follow(f),get cam(){return{...camS}},get QK(){return QK},get ECB(){return ECB},folPos:()=>folPos()};   // dev only: put the camera somewhere for a screenshot
+if(import.meta.env.DEV)window.__topo={traffic:v=>{trHide=!v},get slow(){return trK.length},get carF(){return CARS.filter(c=>c.f<1).length},chxz:CH0,bikes:v=>{bkHide=!v},get BIKES(){return BIKES},WX,land,rb:()=>[rbN,rbT.length,!!stVao],goto:o=>{if(!free)enterExplore();Object.assign(free,o);Object.assign(camS,o)},live:v=>live=v,tod:v=>{TEL.fill(v)},get TV(){return TV},get FL(){return FL},get SHIPS(){return SHIPS},follow:f=>follow(f),get cam(){return{...camS}},get QK(){return QK},get ECB(){return ECB},folPos:()=>folPos()};   // dev only: put the camera somewhere for a screenshot
 if(xBtn){xBtn.hidden=false;xBtn.onclick=()=>free?exitExplore():enterExplore()}
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&free)exitExplore()});
 addEventListener('keydown',e=>{if(!free)return;const k=e.key,st=e.shiftKey?240:90;
@@ -824,6 +824,31 @@ function drawBikes(Nn,setC){if(bkHide||!BIKES.length||!bikesOn())return;
   gl.uniform3f(LN.U.col,.86,1,.36);gl.uniform1f(LN.U.am,1-.3*Nn);gl.drawArrays(gl.TRIANGLES,0,bkQ);gl.drawArrays(gl.LINES,bkQ,bkN-bkQ);gl.uniform1f(LN.U.fd,0)}
 const bikeAt=(x,z)=>{if(!bikesOn())return'';let b=null,bd=Math.max(14,camS.d*.02);const T=Math.tan(Math.max(12,camS.pt)/57.2958),h=camS.hd/57.2958;   // pointing at a post meets the ground behind it
   for(const q of BIKES){if(!q.n)continue;const k=(3.5+Math.min(q.n,30)*.75)/T,d=Math.hypot(q.x+Math.sin(h)*k-x,q.z-Math.cos(h)*k-z);if(d<bd){b=q;bd=d}}return b?`<br><b>${b.n}</b> bike${b.n===1?'':'s'} to share${b.e?` · ${b.e} electric`:''}<br><small>${esc(b.name)}</small>`:''};
+// freeway traffic: Caltrans sensors' measured speeds, about a quarter of an hour old. A freeway that is moving looks as it always
+// has; below 50 mph it turns orange, below 35 red, and the cars there slow down to match (tools/topo/traffic.py, traffic.mjs)
+let trHide=false,TRF=null,TRt='',trQ=[[0,0],[0,0]],trK=[],trEX=0;const SLOW=new Map(),tfVao=gl.createVertexArray(),tfBuf=gl.createBuffer();
+gl.bindVertexArray(tfVao);gl.bindBuffer(gl.ARRAY_BUFFER,tfBuf);{const l=gl.getAttribLocation(LN.p,'a');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.FLOAT,false,0,0)}
+async function pollTraffic(){if(document.hidden)return;try{
+    if(!TRF)TRF=(await(await fetch('/topo/traffic.json')).json()).map(g=>({...g,w:g.w.map(q=>{for(let i=3;i<q.length;i++)q[i]+=q[i-3];return q})}));
+    const r=await fetch('/traffic.json');if(!r.ok)return;const d=await r.json(),mph=new Map(d.s),old=Date.now()/1000-d.at>3600;TRt=d.t;SLOW.clear();trK=[];
+    for(const g of TRF){const o=old?[]:g.s.filter(q=>mph.has(q[0])).map(q=>[q[1]*100,mph.get(q[0])]);
+      // the speed at a milepost, between the sensors either side; nothing where the nearest working one is over 1.2 miles away
+      const at=m=>{let lo=null,hi=null;for(const q of o){if(q[0]<=m)lo=q;else{hi=q;break}}const a=lo?m-lo[0]:1e9,b=hi?hi[0]-m:1e9;if(Math.min(a,b)>120)return 0;return a>240?hi[1]:b>240?lo[1]:(lo[1]*b+hi[1]*a)/(a+b||1)};
+      g.v=g.w.map(q=>{const v=new Float32Array(q.length/3);if(o.length)for(let i=0;i<v.length;i++)v[i]=at(q[i*3+2]);return v});
+      g.w.forEach((q,j)=>{const v=g.v[j];for(let i=0;i+1<v.length;i++){const m=(v[i]+v[i+1])/2;if(!v[i]||!v[i+1]||m>=50)continue;const k=i*3,ax=q[k],az=q[k+1],bx=q[k+3],bz=q[k+4],L=Math.hypot(bx-ax,bz-az);if(L<1)continue;
+        trK.push([ax,az,bx,bz,v[i],v[i+1],m]);
+        for(let s=0;s<=L;s+=45){const x=ax+(bx-ax)*s/L,z=az+(bz-az)*s/L,c=Math.floor(x/60)*100003+Math.floor(z/60);if(!SLOW.has(c))SLOW.set(c,[]);SLOW.get(c).push(x,z,(bx-ax)/L,(bz-az)/L,m)}}})}
+    trEX=0}catch(e){}}
+const slowAt=(x,z,hx,hz)=>{let b=0,bd=45;const i=Math.floor(x/60),j=Math.floor(z/60);for(let a=-1;a<2;a++)for(let c=-1;c<2;c++){const l=SLOW.get((i+a)*100003+j+c);if(l)for(let k=0;k<l.length;k+=5)if(l[k+2]*hx+l[k+3]*hz>0){const d=Math.hypot(l[k]-x,l[k+1]-z);if(d<bd){bd=d;b=l[k+4]}}}return b?Math.max(.1,b/65):1};
+function drawTraffic(Nn,setC){if(trHide||!trK.length)return;
+  if(Math.abs(EX-trEX)>.002){trEX=EX;const V=[];trQ=[1,0].map(red=>{const Ls=[],s=V.length/4;
+      for(const[ax,az,bx,bz,v0,v1,m]of trK){if((m<35?1:0)!==red)continue;const L=Math.hypot(bx-ax,bz-az),nx=-(bz-az)/L*9,nz=(bx-ax)/L*9,al=v=>red?.95:Math.max(.25,Math.min(.9,(56-v)/20)),y=(x,z)=>{const d=deckAt(x,z);return d!=null?(d+2.5)/EX:land(x,z)+3/EX},p=[ax,y(ax,az),az,al(v0)],q=[bx,y(bx,bz),bz,al(v1)],
+        f=(r,k)=>V.push(r[0]+nx*k,r[1],r[2]+nz*k,r[3]);f(p,-1);f(p,1);f(q,1);f(p,-1);f(q,1);f(q,-1);Ls.push(...p,...q)}
+      const n=V.length/4-s;for(const v of Ls)V.push(v);return[s,n,Ls.length/4]});gl.bindBuffer(gl.ARRAY_BUFFER,tfBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(V),gl.DYNAMIC_DRAW)}
+  gl.useProgram(LN.p);setC(LN.U);gl.bindVertexArray(tfVao);gl.uniform1f(LN.U.lift,0);gl.uniform1f(LN.U.ef,0);gl.uniform1f(LN.U.bl,0);gl.uniform1f(LN.U.fd,0);gl.uniform1f(LN.U.am,.95);
+  trQ.forEach(([s,n,l],i)=>{gl.uniform3f(LN.U.col,...(i?[1,.47,.1]:[1,.13,.16]));if(n)gl.drawArrays(gl.TRIANGLES,s,n);if(l)gl.drawArrays(gl.LINES,s+n,l)})}
+const trafAt=(x,z)=>{if(!TRF)return'';let b=null,bd=Math.max(28,camS.d*.01);for(const g of TRF)if(g.v)g.w.forEach((q,j)=>{for(let i=0;i+1<g.v[j].length;i++){if(!g.v[j][i])continue;const k=i*3,dx=q[k+3]-q[k],dz=q[k+4]-q[k+1],u=Math.max(0,Math.min(1,((x-q[k])*dx+(z-q[k+1])*dz)/(dx*dx+dz*dz||1))),d=Math.hypot(q[k]+dx*u-x,q[k+1]+dz*u-z);if(d<bd){bd=d;b=[g,g.v[j][i]]}}});
+  if(!b)return'';const[g,v]=b,[h,m]=TRt.split(':').map(Number);return`<br>${g.f==='101'?'US 101':['80','280','380','580','680','780','880','980','238'].includes(g.f)?'I-'+g.f:'CA '+g.f} ${{N:'north',S:'south',E:'east',W:'west'}[g.d]} · <b>${Math.round(v)}</b> mph<br><small>measured at ${h%12||12}:${String(m).padStart(2,'0')} ${h<12?'AM':'PM'}</small>`};
 function drawEvents(t,Nn,setC){const ec=HOL.xmas&&ecN&&Nn>.05;if(!ec&&!qkN)return;
   gl.useProgram(LN.p);setC(LN.U);gl.uniform1f(LN.U.lift,0);gl.uniform1f(LN.U.ef,1);gl.uniform1f(LN.U.fd,0);gl.uniform1f(LN.U.bl,0);
   if(ec){if(Math.abs(EX-ecEX)>.002)outlineEC();gl.bindVertexArray(ecVao);gl.uniform3f(LN.U.col,1,.86,.58);gl.uniform1f(LN.U.am,Nn);gl.drawArrays(gl.LINES,0,ecN)}
@@ -854,7 +879,7 @@ async function pollGame(){let wait=18e5;if(!document.hidden){const g=await fetch
 async function pollCity(){if(document.hidden)return;const[al,air]=await Promise.all([fetchAlerts(),fetchAir()]);
   const a=document.getElementById('alert');if(a&&al){a.hidden=!al.length;a.textContent=al[0]||'';a.title=al.length>1?'Also: '+al.slice(1).join(', '):'Forecast and details at weather.gov'}
   if(air){WX.sk=sm(90,260,air.aqi);const e=document.getElementById('aqi');if(e)e.textContent=air.label}}
-regionReady.then(()=>{setInterval(pollBikes,2000);pollQuakes();setInterval(pollQuakes,120000);pollGame();pollCity();setInterval(pollCity,300000)});
+regionReady.then(()=>{setTimeout(pollTraffic,coarse?6000:2500);setInterval(pollTraffic,300000);setInterval(pollBikes,2000);pollQuakes();setInterval(pollQuakes,120000);pollGame();pollCity();setInterval(pollCity,300000)});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){pollQuakes();pollCity()}});
 // ---------- buildings ----------
 // ---------- the rest of the Bay Area: terrain, main roads, buildings 8 m and up ----------
@@ -1726,7 +1751,7 @@ function frame(now){
       ring.style.opacity=1;ring.style.transform=`translate(${hp.sx}px,${hp.sy}px)`}
     else if(found&&!coarse){const[la,lo]=toLL(...hit),g=elevA(...hit),r=roofA(...hit)-Math.max(0,g);
       const wv=waterAt(...hit);
-      rl.innerHTML=`${la.toFixed(4)}° N · ${(-lo).toFixed(4)}° W<br>${g<Math.min(wv||0,0)?'depth '+Math.round(-g)+' m':'elev '+Math.round(g)+' m'}${r>2?' · roof +'+Math.round(r)+' m':''}${g<Math.min(wv||0,0)&&wv!=null?`<br>tide ${wv>=0?'+':''}${wv.toFixed(2)} m on mean sea level`:''}${quakeAt(...hit)}${bikeAt(...hit)}`;
+      rl.innerHTML=`${la.toFixed(4)}° N · ${(-lo).toFixed(4)}° W<br>${g<Math.min(wv||0,0)?'depth '+Math.round(-g)+' m':'elev '+Math.round(g)+' m'}${r>2?' · roof +'+Math.round(r)+' m':''}${g<Math.min(wv||0,0)&&wv!=null?`<br>tide ${wv>=0?'+':''}${wv.toFixed(2)} m on mean sea level`:''}${quakeAt(...hit)}${trafAt(...hit)}${bikeAt(...hit)}`;
       ring.style.opacity=1;ring.style.transform=`translate(${ms.sx}px,${ms.sy}px)`}else ring.style.opacity=0;
   }else{pres+=(0-pres)*.08;ring.style.opacity=0}
   // draw
@@ -1782,8 +1807,8 @@ function frame(now){
   // traffic + ferries + aviation lights
   const mv=reduce?0:dt;let q=0;const fx=fwd[0],fz=fwd[2];
   const put=(x,y,z,sz,r,g,b,a)=>{pArr.set([x,y,z,sz,r,g,b,a],q*8);q++};
-  for(const c of CARS){c.s+=c.d*c.v*mv;if(c.s<0||c.s>c.l.len){const l=pickLane();c.l=l;c.s=c.d>0?0:l.len}
-    const[x,y0,z]=lanePos(c.l,c.s),y=c.l.y?y0/EX:y0,[x2,,z2]=lanePos(c.l,c.s+c.d*8),toward=(x2-x)*fx+(z2-z)*fz<0;
+  for(const c of CARS){c.s+=c.d*c.v*mv*(c.f??1);if(c.s<0||c.s>c.l.len){const l=pickLane();c.l=l;c.s=c.d>0?0:l.len}
+    const[x,y0,z]=lanePos(c.l,c.s),y=c.l.y?y0/EX:y0,[x2,,z2]=lanePos(c.l,c.s+c.d*8);if(SLOW.size&&!(c.n=((c.n??(rnd()*40|0))+1)%40)){const h=Math.hypot(x2-x,z2-z)||1;c.f=slowAt(x,z,(x2-x)/h,(z2-z)/h)}else if(!SLOW.size)c.f=1;const toward=(x2-x)*fx+(z2-z)*fz<0;
     if(Nn>.05)toward?put(x,y,z,2.4,1,.9,.72,.85*Nn):put(x,y,z,2.2,1,.22,.14,.75*Nn);else put(x,y,z,1.7,.95,.99,.98,.4)}
   let wq=0;for(const bt of BOATS){bt.s+=bt.d*bt.v*mv;if(bt.s<0){bt.s=0;bt.d=1}if(bt.s>bt.l.len){bt.s=bt.l.len;bt.d=-1}
     if(liveF)continue;
@@ -1807,7 +1832,7 @@ function frame(now){
     gl.uniform1f(LN.U.ef,RG?1:-1);gl.uniform3f(LN.U.col,.95,.99,.98);gl.drawArrays(gl.LINES,chCoast,chRw)}
   if(aeN){gl.bindVertexArray(aeVao);gl.uniform1f(LN.U.ef,1);gl.uniform1f(LN.U.fd,30000);gl.uniform3f(LN.U.col,.85,.93,.9);gl.uniform1f(LN.U.am,1);gl.drawArrays(gl.LINES,0,aeN);gl.uniform1f(LN.U.fd,0)}
   gl.uniform1f(LN.U.ef,0);
-  drawEvents(t,Nn,setC);drawBats(Nn,setC);drawBikes(Nn,setC);
+  drawEvents(t,Nn,setC);drawBats(Nn,setC);drawTraffic(Nn,setC);drawBikes(Nn,setC);
   if(hlN&&fol){gl.useProgram(LN.p);setC(LN.U);gl.bindVertexArray(hlVao);gl.uniform1f(LN.U.lift,0);gl.uniform1f(LN.U.ef,0);gl.uniform1f(LN.U.fd,0);gl.uniform1f(LN.U.bl,0);gl.uniform3f(LN.U.col,...hlCol);gl.uniform1f(LN.U.am,.8);
     // lines are one pixel wide in WebGL: draw it a few times, each a pixel over
     for(const[ox,oy]of[[0,0],[1,0],[-1,0],[0,1],[0,-1]]){const M=PV.slice(),kx=ox*2/cv.width*1.2,ky=oy*2/cv.height*1.2;for(let c=0;c<4;c++){M[c*4]+=kx*M[c*4+3];M[c*4+1]+=ky*M[c*4+3]}gl.uniformMatrix4fv(LN.U.PV,false,M);gl.drawArrays(gl.LINES,0,hlN)}
