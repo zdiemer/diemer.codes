@@ -93,29 +93,40 @@ p.lede { color: var(--ink); font-size: 18px; }
 }
 .coord { font: 500 12px/1.4 var(--mono); color: var(--dim); margin: 0 0 16px 26px; }
 
-/* inner pages: contour rings stand in for the map. Two sets, fixed behind the text, that scripts/rings.js slides against each other */
+/* inner pages: contour rings stand in for the map. Without scripts they are the sheet's background; scripts/rings.js moves them onto two
+   layers in a sticky box (.rings) and slides those against each other. Sticky, not fixed: iOS WebKit scrolls a sticky layer on the
+   compositor, but a fixed one under a clipping ancestor trails the finger. */
 .sheet {
   min-height: 100svh;
+  position: relative;
   isolation: isolate;
-  clip-path: inset(0);   /* keeps the fixed rings off the footer */
-  background: var(--bg);
+  background:
+    repeating-radial-gradient(circle at 88% -12%, transparent 0 26px, rgba(242, 251, 250, 0.055) 26px 27px),
+    repeating-radial-gradient(circle at -20% 120%, transparent 0 34px, rgba(242, 251, 250, 0.04) 34px 35px),
+    var(--bg);
   padding-top: 120px;
   padding-bottom: 80px;
 }
-.sheet::before, .sheet::after { content: ''; position: fixed; z-index: -1; inset: -200px; pointer-events: none; will-change: transform; }
-.sheet::before {
-  background: repeating-radial-gradient(circle at 88% -12%, transparent 0 26px, rgba(242, 251, 250, 0.055) 26px 27px);
-  transform: translate3d(var(--ax, 0px), var(--ay, 0px), 0);
-}
-.sheet::after {
-  background: repeating-radial-gradient(circle at -20% 120%, transparent 0 34px, rgba(242, 251, 250, 0.04) 34px 35px);
-  transform: translate3d(var(--bx, 0px), var(--by, 0px), 0);
+.sheet.rung { background: var(--bg); }
+.rings { position: absolute; inset: 0; z-index: -1; overflow: clip; pointer-events: none; }   /* clip, not hidden: hidden would make it the sticky box's scroller */
+.rings > div { position: sticky; top: 0; height: 100lvh; }
+.rings i { position: absolute; inset: -200px; will-change: transform; }
+.rings i:first-child { background: repeating-radial-gradient(circle at 88% -12%, transparent 0 26px, rgba(242, 251, 250, 0.055) 26px 27px); }
+.rings i + i { background: repeating-radial-gradient(circle at -20% 120%, transparent 0 34px, rgba(242, 251, 250, 0.04) 34px 35px); }
+/* the scroll drift: --sd (set by rings.js) is how far the rings travel over the whole page */
+@keyframes rings-a { to { transform: translate3d(0, calc(-1 * var(--sd, 0px)), 0); } }
+@keyframes rings-b { to { transform: translate3d(0, calc(0.35 * var(--sd, 0px)), 0); } }
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    .rings i { animation: rings-a linear both; animation-timeline: scroll(root); }
+    .rings i + i { animation-name: rings-b; }
+  }
 }
 .ripple {
-  position: fixed; z-index: -1; width: 640px; height: 640px; margin: -320px 0 0 -320px; pointer-events: none;
+  position: absolute; width: 640px; height: 640px; margin: -320px 0 0 -320px;
   background: radial-gradient(circle closest-side, transparent 0 calc(100% - 62px), rgba(242, 251, 250, 0.12) calc(100% - 61px) calc(100% - 60px), transparent calc(100% - 59px) calc(100% - 32px), rgba(242, 251, 250, 0.2) calc(100% - 31px) calc(100% - 30px), transparent calc(100% - 29px) calc(100% - 3px), rgba(242, 251, 250, 0.3) calc(100% - 2px) calc(100% - 1px), transparent 100%);
 }
-@media print { .sheet { clip-path: none; } .sheet::before, .sheet::after { display: none; } }
+@media print { .rings { display: none; } }
 
 /* a project row, on the home page and on /projects */
 .pj { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 0 12px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 14px; line-height: 1.35; color: var(--dim); }
