@@ -1,7 +1,13 @@
 import { defineConfig } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync } from 'node:fs';
 
 const live = process.env.LIVE_ORIGIN;
+// a mark of each map file's contents, for its address (src/scripts/data.js)
+const dir = new URL('./public/topo/', import.meta.url);
+const marks = Object.fromEntries(readdirSync(dir, { withFileTypes: true }).filter((f) => f.isFile())
+  .map((f) => [f.name, createHash('sha256').update(readFileSync(new URL(f.name, dir))).digest('hex').slice(0, 8)]));
 
 export default defineConfig({
   site: 'https://zach.diemer.codes',
@@ -11,6 +17,7 @@ export default defineConfig({
   // key) come from a running copy of the site: LIVE_ORIGIN=http://localhost:18080 npm run dev, with
   // `kubectl -n web port-forward svc/diemer-codes 18080:80` alongside.
   vite: {
+    define: { __TOPO__: JSON.stringify(marks) },
     server: {
       // ships go straight to the source too: AIS positions from Open Waters, which asks callers to say who they are
       proxy: Object.assign({ '/boats.json': {

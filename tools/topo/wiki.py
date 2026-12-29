@@ -28,6 +28,12 @@ T.update({'Twin Peaks': 'Twin Peaks (San Francisco)', 'Ferry Building': 'San Fra
     'Taco Bell Cantina': 'Pacifica State Beach', 'Al Zampa Bridge': 'Carquinez Bridge', 'Benicia–Martinez Bridge': 'Benicia–Martinez Bridge', 'Muir Woods': 'Muir Woods National Monument',
     'Dumbarton Bridge': 'Dumbarton Bridge (California)', 'Ring Mountain': 'Ring Mountain (California)',
     'Hunters Point Crane': 'Hunters Point Naval Shipyard'})
+LOCAL = {'Lombard Street': 'Lombard Street (San Francisco)', 'Mavericks': 'Mavericks Beach', 'Doggie Diner head': 'Doggie Diner', 'Sign Hill': 'South San Francisco hillside sign',
+    'Karl the Fog': 'San Francisco fog', 'The wild parrots': 'The Wild Parrots of Telegraph Hill', 'McCovey Cove': 'McCovey Cove', 'McLaren Park': 'John McLaren Park',
+    'Dutch Windmill': 'Golden Gate Park windmills', 'Murphy Windmill': 'Murphy Windmill', 'Portals of the Past': 'Portals of the Past', 'Conservatory of Flowers': 'Conservatory of Flowers',
+    'de Young Museum': 'De Young Museum', 'Academy of Sciences': 'California Academy of Sciences', 'Japanese Tea Garden': 'Japanese Tea Garden (San Francisco)', 'Temple of Music': 'Spreckels Temple of Music',
+    'Beach Chalet': 'Beach Chalet', 'Kezar Stadium': 'Kezar Stadium', 'Hippie Hill': 'Hippie Hill', 'Botanical Garden': 'San Francisco Botanical Garden', 'McLaren Lodge': 'McLaren Lodge'}
+T.update(LOCAL)
 T.update({n: f'{n}, California' for n in ['Oakland', 'Berkeley', 'San Jose', 'Richmond', 'Alameda', 'Hayward', 'Fremont', 'Walnut Creek', 'Concord', 'Vallejo', 'San Rafael',
     'Sausalito', 'Tiburon', 'Mill Valley', 'Novato', 'Palo Alto', 'Redwood City', 'San Mateo', 'Mountain View', 'Sunnyvale', 'Half Moon Bay', 'Pacifica', 'San Leandro',
     'Livermore', 'Martinez', 'Stinson Beach']})

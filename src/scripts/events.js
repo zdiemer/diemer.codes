@@ -5,7 +5,7 @@ const PARTS = new Intl.DateTimeFormat('en-US', { timeZone: TZ, year: 'numeric', 
 export const sfNow = (ms) => { const o = {}; for (const p of PARTS.formatToParts(new Date(ms))) o[p.type] = +p.value; return o; };
 
 // ?show opens a row of buttons for seeing these out of season; ?show=giants (or any other id here) starts on that one
-export const SHOWN = [['', 'Today'], ['newyear', 'New Year’s'], ['lunar', 'Lunar New Year'], ['420', '4/20'], ['breakers', 'Bay to Breakers'], ['pride', 'Pride'], ['july4', 'Fourth of July'], ['fleet', 'Fleet Week'], ['halloween', 'Halloween'], ['christmas', 'Christmas'], ['giants', 'Giants game'], ['quakes', 'Earthquakes'], ['smoke', 'Wildfire smoke'], ['radar', 'Rain radar'], ['fire', 'Wildfire'], ['outage', 'Power cut'], ['fair', 'Street fair'], ['games', 'Chase Center'], ['moon', 'Moon on the bay'], ['sky', 'Space station'], ['whales', 'Whales']];
+export const SHOWN = [['', 'Today'], ['newyear', 'New Year’s'], ['lunar', 'Lunar New Year'], ['420', '4/20'], ['breakers', 'Bay to Breakers'], ['pride', 'Pride'], ['july4', 'Fourth of July'], ['fleet', 'Fleet Week'], ['halloween', 'Halloween'], ['christmas', 'Christmas'], ['giants', 'Giants game'], ['quakes', 'Earthquakes'], ['smoke', 'Wildfire smoke'], ['radar', 'Rain radar'], ['fire', 'Wildfire'], ['outage', 'Power cut'], ['fair', 'Street fair'], ['games', 'Chase Center'], ['moon', 'Moon on the bay'], ['sky', 'Space station'], ['whales', 'Whales'], ['karl', 'Karl'], ['parrots', 'Parrots'], ['mavericks', 'Mavericks'], ['siren', 'Noon siren']];
 const asked = new URLSearchParams(location.search).get('show');
 export const PREVIEW = asked !== null;
 export let FORCE = SHOWN.some(([k]) => k && k === asked) ? asked : null;

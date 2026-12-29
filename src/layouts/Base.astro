@@ -1,4 +1,5 @@
 ---
+import { topo } from '../scripts/data.js';
 import '../styles/global.css';
 
 interface Props {
@@ -47,7 +48,7 @@ const nav = [
     <link rel="preload" href="/fonts/Sora-Variable.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="sitemap" href="/sitemap-index.xml" />
     <link rel="alternate" type="application/rss+xml" title="diemer.codes" href="/rss.xml" />
-    {map && <link rel="preload" href="/topo/sfdata.json" as="fetch" crossorigin />}
+    {map && <link rel="preload" href={topo('sfdata.json')} as="fetch" crossorigin />}
 
     <meta property="og:site_name" content="diemer.codes" />
     <meta property="og:type" content={ogType} />
