@@ -43,3 +43,6 @@ for i in 0 1 2 3; do for j in 0 1 2 3; do
   s=$(python3 -c "print(f'{37.22+0.23*$i:.4f},{-122.80+0.27*$j:.4f},{37.22+0.23*($i+1):.4f},{-122.80+0.27*($j+1):.4f}')")
   overpass rstreets/$i$j.json "[out:json][timeout:300];way[\"highway\"~\"^(motorway|trunk|primary|secondary|tertiary|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link|residential|unclassified|living_street)\$\"]($s);out geom qt;"
 done; done
+# piers, and today's buildings along the city's shore: what really stands over the water (overwater.py)
+overpass piers.json '[out:json][timeout:70];(way["man_made"="pier"](37.70,-122.53,37.84,-122.35);relation["man_made"="pier"](37.70,-122.53,37.84,-122.35););out geom;'
+overpass shorebld.json '[out:json][timeout:70];way["natural"="coastline"](37.70,-122.52,37.84,-122.35)->.c;(way(around.c:380)["building"](37.70,-122.52,37.84,-122.35);relation(around.c:380)["building"](37.70,-122.52,37.84,-122.35););out geom;'

@@ -155,7 +155,7 @@ void main(){
   float cat=floor(coral+.5),co=float(cat==1.),crown=float(cat==2.),su=float(cat==3.),lk=float(cat==4.);
   vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cam-wp)<0.)n=-n;
   vec3 L=sunL();float sh=clamp(dot(n,L),0.,1.),D=dayF(),Nn=nightF();float roof=step(.7,n.y);
-  vec3 base=mix(vec3(.34,.62,.62),vec3(.6,.84,.81),roof);
+  vec3 base=mix(vec3(.34,.62,.62),vec3(.6,.84,.81),roof);if(ht>1.9&&ht<2.2&&coral<.5)base*=.62;   // pier decks, darker than what stands on them
   vec3 c=base*(vec3(.5)+.62*sh*D*sunC()*csh(wp.xz))*mix(1.,.2,Nn);
   float f=max(fwidth(hy/10.),1e-5);float band=(1.-min(abs(fract(hy/10.-.5)-.5)/f,1.))*(1.-roof)*(1.-smoothstep(.2,.5,f));
   c=mix(c,vec3(.08,.3,.34)*mix(1.,.3,Nn),band*.45);
@@ -929,11 +929,14 @@ async function buildRegionBld(){const u=await RBP;if(!u||!RG)return;
   for(let i=0;i<nt;i++,o+=8){const t={i:dv.getInt16(o,true),j:dv.getInt16(o+2,true),r:dv.getUint16(o+4,true),o:dv.getUint16(o+6,true)};nr+=t.r;no+=t.o;TT.push(t)}
   const u8=n=>{const a=u.subarray(o,o+n);o+=n;return a},u16=n=>{const a=u8(n*2),b=new Uint16Array(n);for(let i=0;i<n;i++)b[i]=a[i]|a[i+n]<<8;return b};
   const rx=u16(nr),rz=u16(nr),rl=u8(nr),rw=u8(nr),ra=u8(nr),rh=u8(nr),oc=u8(no),oh=u16(no);let nc=0;for(const c of oc)nc+=c;const od=new Int16Array(u16(nc*2).buffer);
-  const V=new Int16Array((nr*8+nc*2)*4),UP=new Int16Array((nr*8+nc*2)*2),I=new Uint32Array(nr*30+nc*9),ec=typeof earcut==='function'?earcut:(f=>{const q=[];for(let k=1;k<f.length/2-1;k++)q.push(0,k,k+1);return q}),fl=new Float64Array(512),TS=4000;
-  let v=0,ii=0,kr=0,ko=0,kd=0,last=performance.now();
+  const DK=12000,V=new Int16Array((nr*8+nc*2+DK)*4),UP=new Int16Array((nr*8+nc*2+DK)*2),I=new Uint32Array(nr*30+nc*9+DK*5),ec=typeof earcut==='function'?earcut:(f=>{const q=[];for(let k=1;k<f.length/2-1;k++)q.push(0,k,k+1);return q}),fl=new Float64Array(512),TS=4000;
+  let v=0,ii=0,kr=0,ko=0,kd=0,dk=0,last=performance.now();
   for(const t of TT){const ox=RG.x0+t.i*TS,oz=RG.z0+t.j*TS,T={x:ox,z:oz,s:ii,big:0,n:0,h:0,y:0};let gm=0,hm=0;
-    const put=(n,h)=>{let bs=1e9,hi=0,x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(let k=0;k<n;k++){const x=ox+fl[k*2],z=oz+fl[k*2+1];{const g=land(x,z);bs=Math.min(bs,g);hi=Math.max(hi,g)}x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z)}
+    const put=(n,h,deck)=>{let wet=deck?1:0,bs=1e9,hi=0,x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(let k=0;k<n;k++){const x=ox+fl[k*2],z=oz+fl[k*2+1];{const e=elevA(x,z),g=Math.max(0,e);if(e<0&&!wet)wet=2;bs=Math.min(bs,g);hi=Math.max(hi,g)}x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z)}
       if(Math.hypot((x0+x1)/2-TACO[0],(z0+z1)/2-TACO[1])<14)return;   // modelled by hand
+      if(wet&&!deck&&Math.hypot((x0+x1)/2-HORNET[0],(z0+z1)/2-HORNET[1])<70){h=17;wet=0}   // the aircraft carrier: from the waterline to the flight deck
+      if(wet===2&&dk+n*2<=DK){dk+=n*2;const f0=fl.slice(0,n*2),cx=(x0+x1)/2-ox,cz=(z0+z1)/2-oz;   // over water: a low deck, six metres wider all round, for it to stand on
+        for(let k=0;k<n;k++){const dx=fl[k*2]-cx,dz=fl[k*2+1]-cz,L=Math.hypot(dx,dz)||1;fl[k*2]+=dx/L*7;fl[k*2+1]+=dz/L*7}put(n,2.1,1);fl.set(f0)}
       hi=Math.min(hi,bs+h*.7);gm=Math.max(gm,bs);hm=Math.max(hm,bs+h);const v0=v;
       for(let j=Math.max(0,Math.floor((z0-RG.z0)/RG.cell));j<=Math.min(RG.nz-1,Math.floor((z1-RG.z0)/RG.cell));j++)for(let i=Math.max(0,Math.floor((x0-RG.x0)/RG.cell));i<=Math.min(RG.nx-1,Math.floor((x1-RG.x0)/RG.cell));i++)RR[j*RG.nx+i]=Math.max(RR[j*RG.nx+i],bs+h);   // roof grid, so the explore camera stays above these too
       for(const hh of[0,h])for(let k=0;k<n;k++){V[v*4]=Math.round(fl[k*2]*5);V[v*4+1]=Math.round(fl[k*2+1]*5);V[v*4+2]=Math.round(bs*4)-(hh?0:4);V[v*4+3]=Math.round(hh*4);UP[v*2+1]=Math.round(h*4);if(hh)UP[v*2]=Math.round((hi-bs)*4);v++}
@@ -1363,12 +1366,13 @@ function offShore(x,z,h,L,W){let n0=hits(x,z,h,L,W),o=[0,0];if(!n0)return o;cons
 function roomAt(x,z){for(const r of[12,24,40,60,90,130,180,240])for(let k=0;k<8;k++){const a=k*Math.PI/4,px=x+Math.cos(a)*r,pz=z+Math.sin(a)*r;if(!wetAt(px,pz)||deckAt(px,pz)!=null)return r*.8}return 240}
 function sized(b,x,z,f,L,t){if(f<=1)return 1;if(b.rm==null||t>b.rt){const r=roomAt(x,z);b.rt=t+1+Math.random();b.rm=b.rm==null?r:b.rm+(r-b.rm)*.5}return Math.max(1,Math.min(f,b.rm*2/L))}
 const fkey=n=>String(n||'').toUpperCase().replace(/[^A-Z]/g,'');
-function stepBoats(t,dt,eye,PV,W,Hh){if(!SHIPS.size)return;let nudge=2;const kpx=2*Math.tan(FOV/2)/Hh,k=reduce?1:1-Math.exp(-dt*.7),fb=fol&&fol.b?SHIPS.get(fol.b):null;
+function stepBoats(t,dt,eye,PV,W,Hh){if(!SHIPS.size)return;let nudge=4;const kpx=2*Math.tan(FOV/2)/Hh,k=reduce?1:1-Math.exp(-dt*.7),fb=fol&&fol.b?SHIPS.get(fol.b):null;
   // the ferries 511 already tracks (fresher there) are not drawn twice
   const dup=new Set(),fp=[];for(const v of TV.values())if(v.ferry&&!v.gone&&v.cx!=null){dup.add(fkey(v.vid));fp.push(v)}dup.delete('');
   for(const[id,b]of SHIPS){const fer=b.type>=40&&b.type<50||b.type>=60&&b.type<70,twin=fer&&b!==fb&&(dup.has(fkey(b.name))||fp.some(v=>Math.hypot(v.cx-b.fx,v.cz-b.fz)<120));
     b.a+=((b.gone||twin?0:1)-b.a)*Math.min(1,dt*1.5);b.vis=0;if(b.gone&&b.a<.02){SHIPS.delete(id);continue}if(b.a<.02)continue;
     const nk=b.at+(bVao?'r':'');if(b.nk!==nk&&nudge-->0){b.nk=nk;[b.ox2,b.oz2]=offShore(b.fx,b.fz,b.h,b.L,b.W)}
+    if(b.ox2==null)continue;   // not shown until it has been checked
     const e=Math.max(0,t-b.t0),run=b.v?Math.min(b.run,b.v*Math.min(e,900)):0,x=b.fx+(b.ox2||0)+(b.v?b.vx/b.v*run:0),z=b.fz+(b.oz2||0)+(b.v?b.vz/b.v*run:0);
     if(b.dx==null||Math.hypot(x-b.dx,z-b.dz)>4000){b.dx=x;b.dz=z;b.dh=b.h}else{b.dx+=(x-b.dx)*k;b.dz+=(z-b.dz)*k;b.dh+=angd(b.h-b.dh)*Math.min(1,dt*.5)}
     b.mv=b.v>0&&run<b.run;
@@ -1380,7 +1384,7 @@ function stepBoats(t,dt,eye,PV,W,Hh){if(!SHIPS.size)return;let nudge=2;const kpx
     const f=sized(b,b.dx,b.dz,Math.max(1,ds*kpx*(b.v?small?6:10:small?3.5:7)/b.L),b.L,t),roll=small?Math.sin(t*.9+b.id%7)*.014:0;
     vput(b.m,b.dx,y,b.dz,b.dh,b.L*f,b.W*f,Math.min(b.H*f,Math.max(b.H,55)),fa,b.c1,roll,b.c2,3)}
   tvN=VN.reduce((a,b)=>a+b,0)}
-const TACO=toXZ(37.597185,-122.50375);
+const TACO=toXZ(37.597185,-122.50375),HORNET=toXZ(37.7727,-122.3029);
 function stepTaco(eye){if(!RG||Math.hypot(TACO[0]-eye[0],eye[1],TACO[1]-eye[2])>9000)return;vput(13,TACO[0],land(...TACO),TACO[1],27*Math.PI/180,26,17,8,1,[.44,.29,.19],0,[.44,.16,.51],3);tvN++}
 // wakes, longer behind a faster ship and wider behind a bigger one
 function boatWakes(wq){for(const b of SHIPS.values()){if(b.dx==null||!b.mv||b.a<.3||b.v<1.5||!b.vis&&b.sx==null)continue;const fx=Math.sin(b.dh),fz=-Math.cos(b.dh),y=wtr(b.dx,b.dz)+.3,st=Math.max(9,b.v*2.6+b.L*.07),sx=b.dx-fx*b.L*.48,sz=b.dz-fz*b.L*.48,hw=b.W*.3;
@@ -1482,7 +1486,8 @@ async function buildCity(){
   const nB=bc.length;let nv=0,ni=0;for(let i=0;i<nB;i++){nv+=bc[i]*2;ni+=bc[i]*6+(bc[i]-2)*3}
   for(const t of R.tall){const n=t.v.length/2;nv+=n*2;ni+=n*6+(n-2)*3}for(const p of prisms){nv+=8;ni+=24+6}nv+=9000;ni+=36000;
   for(const t of ISL.alc.concat(ISL.ti)){const n=t.v.length/2;nv+=n*2+16;ni+=n*6+(n-2)*3+60}nv+=2400+14000;ni+=9000+36000;  // islands; bridge towers and piers
-  const SKIP=new Set(ISL.ti.flatMap(t=>t.x||[]));  // DataSF footprints the new Treasure Island towers replace
+  for(const q of ISL.wd||[]){nv+=q.length;ni+=q.length*4.5}
+  const SKIP=new Set(ISL.ti.flatMap(t=>t.x||[]).concat(ISL.wx||[]));  // DataSF footprints the new Treasure Island towers replace
   const V=new Int16Array(nv*4),UP=new Int16Array(nv*2),I=new Uint32Array(ni),IC=[],IBW=[],IBE=[],GRP=[null,IC,IBW,IBE];ROOF=new Float32Array(NX*NZ);
   let v=0,ii=0;const flat=new Float64Array(Math.max(256,...R.tall.map(t=>t.v.length/2))*2+8),tri=[];
   const ec=typeof earcut==='function'?earcut:(f=>{const o=[];for(let k=1;k<f.length/2-1;k++)o.push(0,k,k+1);return o});
@@ -1641,6 +1646,7 @@ async function buildCity(){
     else{obox(P(47,0),d,28,2.2,g,46.5,49,null,null,IBE);for(let k=0;k<5;k++)obox(P(17+k*7,0),d,3.6,.5,g,70-k*4.4,71.2-k*4.4,null,null,IBE)}});
   // Pier 39: the pier's own deck under its shops, the marina's floating docks either side, and K-Dock's sea lion floats
   // (they stand clear of the highest tide, about 1.3 m over mean sea level, as these models do not rise with it)
+  for(const q of ISL.wd||[]){const n=q.length/2;for(let k=0;k<n*2;k++)flat[k]=q[k];emit(flat,n,0,-2,2.1,null,null)}   // the piers under what stands over the water (tools/topo/overwater.py)
   if(ISL.p39){const q=ISL.p39.pier,n=q.length/2;for(let k=0;k<n*2;k++)flat[k]=q[k];emit(flat,n,0,-1,3.2,null,IS.lk);
     for(const l of ISL.p39.docks)for(let k=0;k+3<l.length;k+=2){const a=[l[k],l[k+1]],b=[l[k+2],l[k+3]],L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L>1)obox(mid(a,b),nrm(sub(b,a)),L/2,L>40?1.4:.7,0,-.5,2,null,null,IS.lk)}
     const k0=toXZ(37.8106359,-122.41158);for(let i=0;i<3;i++)for(let j=0;j<4;j++)obox([k0[0]-9+i*9,k0[1]-12+j*8],[1,0],3.4,2.6,0,-.4,2.1,null,null,IS.lk)}

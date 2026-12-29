@@ -16,6 +16,8 @@ and fast. Regenerate it only when the sources change.
 | Alcatraz (federal land, not in DataSF), Treasure Island's new towers, the Bay Bridge east-span decks, the Richmond–San Rafael and San Mateo bridge lines (`islands.json`, `islands.py`) | © OpenStreetMap contributors via Overpass |
 | Rest of the Bay Area (`region.json`, `region.py`): 120 m terrain + bathymetry with OSM's shoreline and ponds; every airfield's runways, taxiways and stands | Terrarium z11 (`fetch_tiles11.py`); © OpenStreetMap contributors |
 | ~240k buildings outside the city, 8 m or taller or 350 m² and up (`region-bld.gz`, `region.py`) | [Overture Maps](https://overturemaps.org) buildings (`overture.py`): OpenStreetMap, Microsoft, Esri Community Maps |
+| What stands over the water in the city: piers, and which surveyed footprints are gone (added to `islands.json` by `overwater.py`) | © OpenStreetMap contributors via Overpass |
+| Landmark panels (`wiki.json`, `wiki/`, `wiki.py`) | Wikipedia, CC BY-SA 4.0; photos from Wikimedia Commons, each with its own licence |
 | Oakland's port cranes, Pier 39's deck and docks, the Dumbarton, Carquinez and Benicia bridge lines (added to `islands.json` by `extras.py`) | © OpenStreetMap contributors via Overpass |
 | Live ships (not stored; nginx proxies `/boats.json`) | [Open Waters AIS](https://openwaters.io/ais/), with AISHub: credit on the map, no passing on of the raw data. AIS-catcher's `ships.json` works in its place |
 | Flight routes by callsign, one file per airline, Americas + Pacific rim (`routes/`, `routes.py`) | [Virtual Radar Server standing data](https://github.com/vradarserver/standing-data) (CC0, crowd-sourced) |
@@ -35,6 +37,7 @@ cp sfdata2.json <repo>/public/topo/sfdata.json
 # islands.py's Overpass queries are in its docstring; rerun it after sfdata.json changes (it names DataSF indices)
 python3 <repo>/tools/topo/islands.py alcatraz.json baybridge.json ti.json <repo>/public/topo/sfdata.json far.json > <repo>/public/topo/islands.json
 python3 <repo>/tools/topo/extras.py . <repo>/public/topo/islands.json    # after islands.py: cranes, Pier 39, three more bridges
+python3 <repo>/tools/topo/overwater.py . <repo>/public/topo                   # after extras.py and sfdata.json: piers and ghosts
 # beyond the city (the queries are in fetch.sh): DuckDB reads Overture's files straight from S3, about a minute
 uv run --with duckdb python <repo>/tools/topo/overture.py ov.db
 uv run --with duckdb,shapely,numpy,scipy,pillow python <repo>/tools/topo/region.py tiles11 ov.db coastR.json waterR.json aeroR.json <repo>/public/topo/region.json <repo>/public/topo/region-bld.gz
