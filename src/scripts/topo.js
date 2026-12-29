@@ -67,7 +67,7 @@ in float e;in vec2 g;uniform mat4 PV;uniform ivec2 N;uniform vec2 O;uniform floa
 void main(){int i=gl_VertexID%N.x,j=gl_VertexID/N.x;vec2 xz=O+vec2(float(i),float(j))*C;wv=texture(wt,(xz-rb.xy)/(rb.zw-rb.xy)).r;float y=e<0.?max(e,wv):e;
   wp=vec3(xz.x,y*EX,xz.y);el=e;nr=normalize(vec3(-g.x*EX,1.,-g.y*EX));gl_Position=PV*vec4(wp,1.);}`,
 `#version 300 es
-precision highp float;in vec3 wp;in float el,wv;in vec3 nr;out vec4 o;uniform vec4 hole,tw,sw,pk;uniform vec2 pd;uniform vec4 oc;precision highp sampler2DArray;uniform sampler2DArray ow;${COMMON}
+precision highp float;in vec3 wp;in float el,wv;in vec3 nr;out vec4 o;uniform vec4 hole,tw,sw,pk;uniform vec2 pd;uniform vec4 oc;uniform sampler2D ca;uniform vec4 cb;precision highp sampler2DArray;uniform sampler2DArray ow;${COMMON}
 const vec3 PATCH=vec3(${PATCH.map(v=>v.toFixed(2)).join()});
 // tidal current (m/s, + floods into the bay): along the Gate's axis in the strait, spreading out radially beyond it; tw = gate x, z, speed, axis angle
 vec2 tflow(vec2 p){vec2 gp=p-tw.xy,ax=vec2(sin(tw.w),-cos(tw.w));float r=max(length(gp),1.);vec2 rad=dot(gp,ax)>0.?gp/r:-gp/r;
@@ -77,6 +77,9 @@ void main(){
   if(hole.z>hole.x&&wp.x>hole.x&&wp.x<hole.z&&wp.z>hole.y&&wp.z<hole.w)discard;
   vec3 L=sunL();float sh=clamp(dot(nr,L),0.,1.),D=dayF(),Nn=nightF();
   vec3 lc=mix(vec3(.07,.27,.31),vec3(.15,.45,.47),smoothstep(0.,260.,el))*(vec3(.62)+.6*sh*D*sunC()*csh(wp.xz))*mix(1.,.3,Nn);
+  // woods: how much of the ground here is under trees (canopy.gz), darker and greener; from close by, the trees themselves stand on it
+  {vec2 q=(wp.xz-cb.xy)*cb.zw;float w=el>.2&&q.x>0.&&q.y>0.&&q.x<1.&&q.y<1.?texture(ca,q).r:0.;
+   w=smoothstep(.04,.85,w)*(.86+.28*sn(wp.xz*.012));vec3 gc=mix(vec3(.05,.23,.16),vec3(.1,.33,.2),smoothstep(0.,260.,el))*(vec3(.6)+.62*sh*D*sunC()*csh(wp.xz))*mix(1.,.3,Nn);lc=mix(lc,gc,clamp(w,0.,.9));}
   float d=el<0.?el-wv:el;      // height above the water as it stands now: low water uncovers the shoals; high water stops at the mapped shore (levees)
   {float wet=(1.-smoothstep(0.,.9,d))*step(0.,d),flat_=step(el,0.)*step(0.,d);   // the wet band at the waterline; mudflats the tide has uncovered
    vec3 fc=vec3(.17,.29,.29)*(vec3(.68)+.4*sh*D*sunC())+sunC()*csh(wp.xz)*pow(max(dot(reflect(-sunL(),nr),normalize(cam-wp)),0.),18.)*.22*D;
@@ -136,7 +139,7 @@ void main(){
   if(pk.z>0.){vec2 v=wp.xz-pk.xy;float dn=dot(v,pd)+40.,ac=abs(dot(v,vec2(-pd.y,pd.x))),e=min(min(dn,80.-dn),(64.*(1.-dn/80.)-ac)*.78);   // the Pink Triangle, point downhill; about twice its size, to show
     c=mix(c,vec3(1.,.3,.62)*mix(.95,1.1,pk.w),smoothstep(0.,max(fwidth(e)*1.2,.01),e));}
   c=fogit(c,wp);o=vec4(mix(bg,c,edgeA(wp.xz)),1.);}`,
-['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','dr','N','O','C','EX','hole','pk','pd','wt','rb','tw','sw','oc','ow']);
+['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','dr','N','O','C','EX','hole','pk','pd','wt','rb','tw','sw','oc','ow','ca','cb']);
 
 // buildings: Int16 x4 = x*2, z*2, base*4, height*4 (0 on the bottom ring)
 // No `flat` varyings anywhere: on Apple's Metal, WebGL rewrites a copy of the index buffer for every draw that has one, which crashed iPhones.
@@ -266,6 +269,37 @@ void main(){vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cam-wp)<0.)n=-n;
   if(k==7)c=mix(vec3(.55,.07,.05),vec3(1.,.14,.08)*1.3,Nn);
   o=vec4(fogit(c,wp),al*edgeA(wp.xz));}`,
 ['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','dr','EX']);
+// trees: one low-poly shape, instanced, that each kind bends to its own outline. p = angle (turns), step up the outline (0-1 trunk, 2.. crown);
+// ia = x, z in the tile (0..1), ground (1/4 m); ib = height (1/4 m), kind (0 broadleaf, 1 conifer, 2 palm), a random number
+const TR=prog(`#version 300 es
+in vec2 p;in vec2 ia;in float ig;in vec3 ib;uniform mat4 PV;uniform float EX,keep,rise;uniform vec2 org;out vec3 wp,cl;out float up;
+void main(){int s=int(p.y+.5),k=int(ib.y*255.+.5);float r=ib.z,H=ib.x*63.75*(.94+.12*fract(r*7.3)),W=min(H*.44,3.3+H*.16)*(.85+.3*fract(r*13.7));vec2 o;   // o: out from the trunk, up it
+  if(k==2){W=min(3.2,1.2+H*.16);float m=min(1.,.25*H)/H;o=s==0?vec2(.09,0.):s==1?vec2(.07,1.-m):s==2?vec2(.12,1.-1.5*m):s==3?vec2(1.,1.-1.7*m):s==4?vec2(.7,1.-.35*m):vec2(0.,1.);}
+  else if(k==1){W*=.78;o=s==0?vec2(.1,0.):s==1?vec2(.1,.2):s==2?vec2(.5,.1):s==3?vec2(1.,.2):s==4?vec2(.55,.58):vec2(0.,1.);}
+  else o=s==0?vec2(.09,0.):s==1?vec2(.07,.4):s==2?vec2(.55,.24):s==3?vec2(1.,.5):s==4?vec2(.72,.86):vec2(0.,1.);
+  float a=6.2832*(p.x+r),q=smoothstep(0.,.25,keep-fract(r*91.7))*rise;   // thinned with distance: each tree has its turn to shrink away
+  if(k==2&&s>1&&s<5)o.x*=mod(floor(p.x*6.+.5),2.)>.5?.3:1.3;   // fronds
+  if(s>1&&s<5)o.x*=.86+.28*fract(r*31.+p.x*2.7);
+  up=s<2?-1.:o.y;vec2 xz=org+ia*4000.;
+  vec3 gn=k==1?vec3(.075,.27,.2):k==2?vec3(.25,.42,.25):mix(vec3(.1,.33,.23),vec3(.21,.41,.26),fract(r*5.1));cl=s<2?vec3(.24,.24,.2):gn*(.84+.32*fract(r*17.9));
+  wp=vec3(xz.x+cos(a)*o.x*W*q,ig*.25*EX+(o.y*H-(s==0?1.5:0.))*q,xz.y+sin(a)*o.x*W*q);gl_Position=q<.01?vec4(2.,2.,2.,1.):PV*vec4(wp,1.);}`,
+`#version 300 es
+precision highp float;in vec3 wp,cl;in float up;out vec4 o;${COMMON}
+void main(){vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(n,cam-wp)<0.)n=-n;
+  float sh=clamp(dot(n,sunL()),0.,1.),D=dayF(),Nn=nightF();
+  vec3 c=cl*(vec3(.62)+.3*n.y+.85*sh*D*sunC()*csh(wp.xz))*mix(.72,1.06,smoothstep(0.,1.,up))*mix(1.,.3,Nn);
+  c=mix(c,ACC,clamp(spot(wp.xz)*.35+ripple(wp.xz)*.5,0.,1.));
+  o=vec4(mix(bg,fogit(c,wp),edgeA(wp.xz)),1.);}`,
+['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','dr','EX','keep','rise','org']);
+// bike share signs: a badge that keeps its size on screen, standing over its dock on a thin post. a = x, ground, z, how full (0-1)
+const BS=prog(`#version 300 es
+in vec4 a;uniform mat4 PV;uniform vec3 cam;uniform float EX,px,far;out float al,fu;out vec3 wp;
+void main(){wp=vec3(a.x,a.y*EX+11.,a.z);float d=distance(wp,cam);al=1.-smoothstep(far*.55,far,d);fu=a.w;gl_Position=PV*vec4(wp+(cam-wp)*mix(.85,min(.4,45./d),smoothstep(300.,900.,d)),1.);   // brought toward the eye, or the roofs next to it would cut it in half; close in, nothing hides it
+  gl_PointSize=px*mix(1.,.62,smoothstep(far*.12,far*.8,d));}`,
+`#version 300 es
+precision highp float;in float al,fu;in vec3 wp;out vec4 o;uniform sampler2D ic;${COMMON}
+void main(){vec4 t=texture(ic,gl_PointCoord);if(t.a*al<.02)discard;float f=smoothstep(fogR.x,fogR.y,distance(wp,cam));o=vec4(t.rgb/max(t.a,.01)*mix(1.,.82,nightF()),t.a*al*(1.-f*.8)*(fu>0.?1.:.45));}`,
+['PV','cam','bg','fogR','bnd','hit','clk','foc','tim','sunD','lt','wx','dr','EX','px','far','ic']);
 // fog: camera-facing soft puffs, instanced. a = x, y, z, size; b = alpha, seed
 const FG=prog(`#version 300 es
 in vec2 q;in vec4 a;in vec3 b;uniform mat4 PV;uniform vec3 cR,cU;uniform float EX;out vec2 uv;out float al,sd,gy;out vec3 wp;
@@ -726,7 +760,7 @@ function enterExplore(){if(free||!camS)return;if(lmk){lmk=null;card()}free={tx:c
   const el=document.documentElement;if(el.requestFullscreen&&!document.fullscreenElement)el.requestFullscreen({navigationUI:'hide'}).catch(()=>{})}
 function exitExplore(){if(!free)return;lmk=null;fol?unfollow():card();free=null;PTR.clear();document.body.classList.remove('explore');dispatchEvent(new Event('scroll'));xBtn.setAttribute('aria-pressed','false');xLbl.textContent='Explore the map';
   if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}
-if(import.meta.env.DEV)window.__topo={get ROADS(){return ROADS},traffic:v=>{trHide=!v},get slow(){return trK.length},get carF(){return CARS.filter(c=>c.f<1).length},chxz:CH0,bikes:v=>{bkHide=!v},get BIKES(){return BIKES},WX,land,rb:()=>[rbN,rbT.length,!!stVao],goto:o=>{if(!free)enterExplore();Object.assign(free,o);Object.assign(camS,o)},live:v=>live=v,tod:v=>{TEL.fill(v)},get TV(){return TV},get FL(){return FL},get SHIPS(){return SHIPS},hits:b=>hits(b.dx,b.dz,b.dh,b.L,b.W),get near(){return near},get CARS(){return CARS},follow:f=>follow(f),get cam(){return{...camS}},get QK(){return QK},get ECB(){return ECB},folPos:()=>folPos()};   // dev only: put the camera somewhere for a screenshot
+if(import.meta.env.DEV)window.__topo={xz:toXZ,get ROADS(){return ROADS},traffic:v=>{trHide=!v},get slow(){return trK.length},get carF(){return CARS.filter(c=>c.f<1).length},chxz:CH0,bikes:v=>{bkHide=!v},trees:v=>{trHid=!v},get trN(){return[trDrawn,[...TRT.values()].filter(T=>T.vao).length,TRT.size,trBusy]},get BIKES(){return BIKES},WX,land,rb:()=>[rbN,rbT.length,!!stVao],goto:o=>{if(!free)enterExplore();Object.assign(free,o);Object.assign(camS,o)},live:v=>live=v,tod:v=>{TEL.fill(v)},get TV(){return TV},get FL(){return FL},get SHIPS(){return SHIPS},hits:b=>hits(b.dx,b.dz,b.dh,b.L,b.W),get near(){return near},get CARS(){return CARS},follow:f=>follow(f),get cam(){return{...camS}},get QK(){return QK},get ECB(){return ECB},folPos:()=>folPos()};   // dev only: put the camera somewhere for a screenshot
 if(xBtn){xBtn.hidden=false;xBtn.onclick=()=>free?exitExplore():enterExplore()}
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&free)exitExplore()});
 addEventListener('keydown',e=>{if(!free)return;const k=e.key,st=e.shiftKey?240:90;
@@ -838,21 +872,40 @@ function stepScenes(t0,put,Nn,eye,room){pfN=jtN=btN=0;const t=reduce?20:t0,dTo=(
       pfA.set([x,g+(6+u*115+r1*20)/EX,z,38+u*105,.2*HOL.haze*Math.sin(Math.PI*Math.min(1,u*1.05))*(1-u*.4),r1,g-60/EX],pfN*7);pfN++}}}
 function drawBats(Nn,setC){if(!btN)return;gl.useProgram(LN.p);setC(LN.U);gl.bindVertexArray(btVao);gl.bindBuffer(gl.ARRAY_BUFFER,btBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,btA,0,btN*4);
   gl.uniform1f(LN.U.lift,0);gl.uniform1f(LN.U.ef,0);gl.uniform1f(LN.U.fd,0);gl.uniform1f(LN.U.bl,0);gl.uniform3f(LN.U.col,.03+.75*Nn,.02+.5*Nn,.06+.94*Nn);gl.uniform1f(LN.U.am,1);gl.drawArrays(gl.LINES,0,btN)}
-// bike share docks: a slim post at each, with a hairline inside so it holds up at a distance; taller the more bikes are there. Kept quiet on purpose: only while exploring, only
-// close in, and nothing is asked for until then. One static buffer of under 10,000 points, refilled when the counts change.
-const BKD=coarse?3200:4600;let bkHide=false,BIKES=[],bkN=0,bkQ=0,bkEX=0,bkAt=0,bkBusy=false;const bkVao=gl.createVertexArray(),bkBuf=gl.createBuffer();
-gl.bindVertexArray(bkVao);gl.bindBuffer(gl.ARRAY_BUFFER,bkBuf);{const l=gl.getAttribLocation(LN.p,'a');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.FLOAT,false,0,0)}
+// bike share docks: a badge with a bicycle on it over each, and close in the bikes themselves, as many as are there, side by side at
+// the kerb. Only while exploring, only close in, and nothing is asked for until then.
+const BKD=coarse?2600:3800,BKN=700;let bkHide=false,BIKES=[],bkN=0,bkEX=0,bkAt=0,bkBusy=false,bkX=0,bkZ=0,bkL=0;const bkVao=gl.createVertexArray(),bkBuf=gl.createBuffer(),bsVao=gl.createVertexArray(),bsBuf=gl.createBuffer(),bsTex=gl.createTexture();
+for(const[v,b,p]of[[bkVao,bkBuf,LN.p],[bsVao,bsBuf,BS.p]]){gl.bindVertexArray(v);gl.bindBuffer(gl.ARRAY_BUFFER,b);const l=gl.getAttribLocation(p,'a');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.FLOAT,false,0,0)}
+{const c=document.createElement('canvas'),g=c.getContext('2d');c.width=c.height=128;   // the badge: a white bicycle on blue, as on the signs for bike routes
+  g.fillStyle='#fff';g.beginPath();g.arc(64,64,61,0,7);g.fill();g.fillStyle='#1667c9';g.beginPath();g.arc(64,64,54,0,7);g.fill();
+  g.strokeStyle='#fff';g.lineWidth=6.5;g.lineCap=g.lineJoin='round';const l=(...q)=>{g.beginPath();q.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.stroke()};
+  for(const x of[38,90]){g.beginPath();g.arc(x,77,16.5,0,7);g.stroke()}
+  l([38,77],[52,51],[81,51],[62,77],[38,77]);l([62,77],[49,43]);l([42,43],[56,43]);l([90,77],[78,39],[88,37]);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,bsTex);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+  gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)}
+// a bicycle in lines, 1.8 m long: along it, up; drawn a little over life size, or it would be lost
+const BKM=(()=>{const o=[],l=(...q)=>{for(let i=1;i<q.length;i++)o.push([...q[i-1],...q[i]])},w=x=>l(...[...Array(11)].map((_,i)=>[x+.34*Math.cos(i*.6283),.34+.34*Math.sin(i*.6283)]));w(-.55);w(.55);
+  l([-.55,.34],[-.25,.82],[.36,.82],[-.05,.34],[-.55,.34]);l([-.05,.34],[-.31,1]);l([-.44,1],[-.18,1]);l([.55,.34],[.32,1.08],[.5,1.1]);return o})();
 const bikesOn=()=>!!free&&camS.d<BKD;
+// which way the street runs at a dock, so the bikes stand across it
+const kerb=b=>{if(b.a!=null||!WAYS)return b.a||0;let bd=45,a=0;const B=WAYS.bb,V=WAYS.xz;for(let i=0;i<WAYS.n;i++){if(b.x<B[i*4]-45||b.x>B[i*4+2]+45||b.z<B[i*4+1]-45||b.z>B[i*4+3]+45)continue;
+  for(let k=WAYS.at[i];k+1<WAYS.at[i+1];k++){const x=V[k*2],z=V[k*2+1],dx=V[k*2+2]-x,dz=V[k*2+3]-z,u=Math.max(0,Math.min(1,((b.x-x)*dx+(b.z-z)*dz)/(dx*dx+dz*dz||1))),d=Math.hypot(x+dx*u-b.x,z+dz*u-b.z);if(d<bd){bd=d;a=Math.atan2(dz,dx)}}}return b.a=a};
 async function pollBikes(){if(bkBusy||document.hidden||!bikesOn()||Date.now()-bkAt<(coarse?300000:120000))return;bkBusy=true;bkAt=Date.now();
-  try{const r=await fetch('/bikes.json');if(r.ok){const d=await r.json();if(Date.now()/1000-d.at<3600){BIKES=d.docks.map(([la,lo,n,e,name])=>{const[x,z]=toXZ(la,lo);return{x,z,n,e,name,g:Math.max(0,land(x,z))}});bkEX=0}else{BIKES=[];bkN=0}}}catch(e){}bkBusy=false}
-function drawBikes(Nn,setC){if(bkHide||!BIKES.length||!bikesOn())return;
-  if(Math.abs(EX-bkEX)>.002){bkEX=EX;const V=[],W=[];for(const b of BIKES)if(b.n){const y=b.g,h=y+(7+Math.min(b.n,30)*1.5)/EX;W.push(b.x,y,b.z,.8,b.x,h,b.z,.8);
-      for(const[u,w]of[[1.5,0],[0,1.5]]){const q=(m,k)=>V.push(b.x+u*m,k,b.z+w*m,.8);q(-1,y);q(1,y);q(1,h);q(-1,y);q(1,h);q(-1,h)}}
-    bkQ=V.length/4;for(const v of W)V.push(v);bkN=V.length/4;gl.bindBuffer(gl.ARRAY_BUFFER,bkBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(V),gl.DYNAMIC_DRAW)}
+  try{const r=await fetch('/bikes.json');if(r.ok){const d=await r.json();BIKES=Date.now()/1000-d.at<3600?d.docks.map(([la,lo,n,e,name])=>{const[x,z]=toXZ(la,lo);return{x,z,n,e,name,g:Math.max(0,land(x,z))}}):[];bkL=0;
+    const S=new Float32Array(BIKES.flatMap(b=>[b.x,b.g,b.z,Math.min(1,b.n/20)]));gl.bindVertexArray(null);gl.bindBuffer(gl.ARRAY_BUFFER,bsBuf);gl.bufferData(gl.ARRAY_BUFFER,S,gl.STATIC_DRAW)}}catch(e){}bkBusy=false}
+function drawBikes(Nn,setC){if(bkHide||!BIKES.length||!bikesOn())return;const near=camS.d<BKN*1.4;
+  if(!bkL||Math.abs(EX-bkEX)>.002||near&&Math.hypot(camS.tx-bkX,camS.tz-bkZ)>150){bkEX=EX;bkX=camS.tx;bkZ=camS.tz;bkL=1;const V=[];
+    for(const b of BIKES){const y=b.g;V.push(b.x,y,b.z,.9,b.x,y+9/EX,b.z,.9);if(!b.n||!near||Math.hypot(b.x-bkX,b.z-bkZ)>BKN)continue;
+      const a=kerb(b),c=Math.cos(a),q=Math.sin(a),n=Math.min(b.n,30),K=1.35;for(let i=0;i<n;i++){const o=(i-(n-1)/2)*1.15,x=b.x+c*o,z=b.z+q*o;for(const[u0,h0,u1,h1]of BKM)V.push(x-q*u0*K,y+(.15+h0*K)/EX,z+c*u0*K,1,x-q*u1*K,y+(.15+h1*K)/EX,z+c*u1*K,1)}}
+    bkN=V.length/4;gl.bindVertexArray(null);gl.bindBuffer(gl.ARRAY_BUFFER,bkBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(V),gl.DYNAMIC_DRAW)}
   gl.useProgram(LN.p);setC(LN.U);gl.bindVertexArray(bkVao);gl.uniform1f(LN.U.lift,0);gl.uniform1f(LN.U.ef,0);gl.uniform1f(LN.U.bl,0);gl.uniform1f(LN.U.fd,BKD);
-  gl.uniform3f(LN.U.col,.86,1,.36);gl.uniform1f(LN.U.am,1-.3*Nn);gl.drawArrays(gl.TRIANGLES,0,bkQ);gl.drawArrays(gl.LINES,bkQ,bkN-bkQ);gl.uniform1f(LN.U.fd,0)}
-const bikeAt=(x,z)=>{if(!bikesOn())return'';let b=null,bd=Math.max(14,camS.d*.02);const T=Math.tan(Math.max(12,camS.pt)/57.2958),h=camS.hd/57.2958;   // pointing at a post meets the ground behind it
-  for(const q of BIKES){if(!q.n)continue;const k=(3.5+Math.min(q.n,30)*.75)/T,d=Math.hypot(q.x+Math.sin(h)*k-x,q.z-Math.cos(h)*k-z);if(d<bd){b=q;bd=d}}return b?`<br><b>${b.n}</b> bike${b.n===1?'':'s'} to share${b.e?` · ${b.e} electric`:''}<br><small>${esc(b.name)}</small>`:''};
+  gl.uniform3f(LN.U.col,.8,.92,1);gl.uniform1f(LN.U.am,1-.25*Nn);gl.drawArrays(gl.LINES,0,bkN);gl.uniform1f(LN.U.fd,0);
+  gl.useProgram(BS.p);setC(BS.U);gl.uniform1f(BS.U.px,(coarse?23:25)*dpr);gl.uniform1f(BS.U.far,BKD);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,bsTex);gl.uniform1i(BS.U.ic,0);gl.bindVertexArray(bsVao);gl.drawArrays(gl.POINTS,0,BIKES.length);gl.useProgram(LN.p)}
+// the dock whose badge is under the pointer (its place on screen is worked out only then), or the one standing where it points
+const bikeAt=(x,z,M)=>{if(!bikesOn()||bkHide)return'';let b=null,bd=18;
+  for(const q of BIKES){const y=q.g*EX+11,w=M[3]*q.x+M[7]*y+M[11]*q.z+M[15];if(w<=0||w>BKD)continue;const d=Math.hypot(((M[0]*q.x+M[4]*y+M[8]*q.z+M[12])/w+1)/2*W-ms.sx,(1-(M[1]*q.x+M[5]*y+M[9]*q.z+M[13])/w)/2*Hh-ms.sy);if(d<bd){b=q;bd=d}}
+  if(!b){bd=14;for(const q of BIKES){const d=Math.hypot(q.x-x,q.z-z);if(d<bd){b=q;bd=d}}}
+  return b?`<br>Bike share · <b>${b.n||'no'}</b> bike${b.n===1?'':'s'}${b.e?`, ${b.e} electric`:''}<br><small>${esc(b.name)}</small>`:''};
 // freeway traffic: Caltrans sensors' measured speeds, about a quarter of an hour old. A freeway that is moving looks as it always
 // has; below 50 mph it turns orange, below 35 red, and the cars there slow down to match (tools/topo/traffic.py, traffic.mjs)
 let trHide=false,TRF=null,TRt='',trQ=[[0,0],[0,0]],trK=[],trEX=0;const SLOW=new Map(),tfVao=gl.createVertexArray(),tfBuf=gl.createBuffer();
@@ -1067,6 +1120,39 @@ function buildFar(){
   fbLVao=gl.createVertexArray();gl.bindVertexArray(fbLVao);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,LV,gl.STATIC_DRAW);
   l=gl.getAttribLocation(LN.p,'a');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.FLOAT,false,0,0);
   fbLR=[[0,L.steel.length/4,[.78,.82,.85]],[L.steel.length/4,L.conc.length/4,[.9,.9,.87]]]}
+// ---------- trees (tools/topo/trees.py) ----------
+// canopy.gz is how wooded each 50 m of the whole map is, and tints the ground; it also lists the 4 km tiles that have trees of their own,
+// which are fetched as the camera comes near and let go when it has left. In a tile the trees are kept by 500 m block, so blocks out of
+// view cost nothing and far ones can be thinned.
+const caTex=gl.createTexture();let CAN=[0,0,0,0];gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,caTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,1,1,0,gl.RED,gl.UNSIGNED_BYTE,new Uint8Array(1));
+for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);gl.activeTexture(gl.TEXTURE0);
+const TRD=coarse?3200:6500,TRF0=coarse?700:1700,TRT=new Map();let trBusy=false,trHid=false,trDrawn=0;   // how far trees are drawn, and how far off thinning begins
+const trMesh=(()=>{const a=[],ring=(n,s0,s1)=>{for(let i=0;i<n;i++){const u=i/n,v=(i+1)/n;if(s1===5)a.push(u,s0,v,s0,u,5);else a.push(u,s0,v,s0,v,s1,u,s0,v,s1,u,s1)}};
+  ring(3,0,1);for(const s of[2,3,4])ring(6,s,s+1);const n=a.length/2;ring(4,2,3);ring(4,3,5);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(a),gl.STATIC_DRAW);return{b,n,far:a.length/2-n}})();
+const trL=['p','ia','ig','ib'].map(n=>gl.getAttribLocation(TR.p,n));
+async function buildCanopy(){const r=await fetch('/topo/canopy.gz');if(!r.ok)return;const u=await gunz(r),[nx,nz,c,n]=new Uint16Array(u.buffer.slice(u.byteOffset,u.byteOffset+8));
+  for(let k=0;k<n;k++)TRT.set(u[8+k*2]+'_'+u[9+k*2],{x:RG.x0+u[8+k*2]*4000,z:RG.z0+u[9+k*2]*4000,vao:null,busy:false});
+  gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,caTex);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,nx,nz,0,gl.RED,gl.UNSIGNED_BYTE,u.subarray(8+n*2));gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);gl.activeTexture(gl.TEXTURE0);
+  CAN=[RG.x0,RG.z0,1/(nx*c),1/(nz*c)]}
+async function loadTrees(k,T){trBusy=true;T.busy=true;try{const r=await fetch('/topo/trees/'+k+'.gz');if(!r.ok)throw 0;
+    const u=await gunz(r),n=u[0]*100,s=4000/n,nb=n*n>>3,BL=[...Array(64)].map(()=>[]);let q=0;for(let i=1;i<=nb;i++){let b=u[i];while(b){q++;b&=b-1}}
+    const hp=1+nb,op=hp+q,X=new Uint16Array(q),Z=new Uint16Array(q);let e=0;
+    for(let i=0;i<nb;i++){const b=u[i+1];if(b)for(let m=0;m<8;m++)if(b>>m&1){const c=i*8+m,o=u[op+(e>>1)]>>((e&1)*4)&15,x=(c%n+((o&3)+.5)/4)*s,z=((c/n|0)+((o>>2)+.5)/4)*s;X[e]=x*16.383;Z[e]=z*16.383;BL[(z/500|0)*8+(x/500|0)].push(e++)}}
+    const D=new DataView(new ArrayBuffer(q*10));T.b=[];let w=0,last=performance.now();
+    for(let j=0;j<64;j++){const L=BL[j];if(!L.length)continue;let lo=1e9,hi=0;const B={s:w,n:L.length,x:T.x+(j&7)*500,z:T.z+(j>>3)*500};
+      for(const i of L){const g=land(T.x+X[i]/16.383,T.z+Z[i]/16.383),h=u[hp+i],a=w++*10;lo=Math.min(lo,g);hi=Math.max(hi,g);D.setUint16(a,X[i],true);D.setUint16(a+2,Z[i],true);D.setInt16(a+4,Math.round(g*4),true);D.setUint8(a+6,Math.min(255,((h&63)+2)*4));D.setUint8(a+7,h>>6);D.setUint8(a+8,(Math.imul(X[i]*7919+Z[i],2654435761)>>>24))}
+      B.lo=lo;B.hi=hi;T.b.push(B);if(performance.now()-last>8){await new Promise(r=>setTimeout(r));last=performance.now()}}
+    T.buf=gl.createBuffer();T.vao=gl.createVertexArray();gl.bindVertexArray(T.vao);gl.bindBuffer(gl.ARRAY_BUFFER,trMesh.b);gl.enableVertexAttribArray(trL[0]);gl.vertexAttribPointer(trL[0],2,gl.FLOAT,false,0,0);
+    gl.bindBuffer(gl.ARRAY_BUFFER,T.buf);gl.bufferData(gl.ARRAY_BUFFER,D.buffer,gl.STATIC_DRAW);for(const l of trL.slice(1)){gl.enableVertexAttribArray(l);gl.vertexAttribDivisor(l,1)}T.t0=performance.now()/1000}
+  catch(e){T.bad=(T.bad||0)+1}T.busy=false;trBusy=false}
+const trGap=(T,s,x,z)=>Math.hypot(Math.max(T.x-x,0,x-T.x-s),Math.max(T.z-z,0,z-T.z-s));
+function stepTrees(eye){let best=null,bd=TRD+300;for(const[k,T]of TRT){const d=Math.hypot(trGap(T,4000,eye[0],eye[2]),eye[1]*.7);if(T.vao){if(d>TRD+5000){gl.deleteVertexArray(T.vao);gl.deleteBuffer(T.buf);T.vao=null;T.b=null}}else if(!T.busy&&!(T.bad>2)&&d<bd){bd=d;best=[k,T]}}if(best&&!trBusy)loadTrees(...best)}
+function drawTrees(t,eye,setC,off){stepTrees(eye);trDrawn=0;if(trHid)return;let on=false;
+  for(const T of TRT.values()){if(!T.vao||trGap(T,4000,eye[0],eye[2])>TRD)continue;if(!on){on=true;gl.useProgram(TR.p);setC(TR.U)}
+    gl.bindVertexArray(T.vao);gl.bindBuffer(gl.ARRAY_BUFFER,T.buf);gl.uniform2f(TR.U.org,T.x,T.z);gl.uniform1f(TR.U.rise,reduce?1:sm(0,1.2,t-T.t0));
+    for(const B of T.b){const d=Math.hypot(trGap(B,500,eye[0],eye[2]),Math.max(0,eye[1]-B.hi*EX));if(d>TRD||off(B.x-15,B.z-15,530,B.hi*EX+60))continue;
+      const o=B.s*10;gl.vertexAttribPointer(trL[1],2,gl.UNSIGNED_SHORT,true,10,o);gl.vertexAttribPointer(trL[2],1,gl.SHORT,false,10,o+4);gl.vertexAttribPointer(trL[3],3,gl.UNSIGNED_BYTE,true,10,o+6);
+      gl.uniform1f(TR.U.keep,1.25*Math.min(1,Math.pow(TRF0/Math.max(d,1),1.1))*(1-sm(TRD*.7,TRD,d)));const far=d>(coarse?350:900);gl.drawArraysInstanced(gl.TRIANGLES,far?trMesh.n:0,far?trMesh.far:trMesh.n,B.n);trDrawn+=B.n}}}
 // ---------- streets: every road in the region, motorway to residential (tools/topo/streets.py) ----------
 // line strips with primitive restart, one vertex per point (long segments split so they follow the terrain); a = x, y, z, alpha
 let stVao=null,stR=[];
@@ -1863,7 +1949,7 @@ function frame(now){
       ring.style.opacity=1;ring.style.transform=`translate(${hp.sx}px,${hp.sy}px)`}
     else if(found&&!coarse){const[la,lo]=toLL(...hit),g=elevA(...hit),r=roofA(...hit)-Math.max(0,g);
       const wv=waterAt(...hit);
-      rl.innerHTML=`${la.toFixed(4)}° N · ${(-lo).toFixed(4)}° W<br>${g<Math.min(wv||0,0)?'depth '+Math.round(-g)+' m':'elev '+Math.round(g)+' m'}${r>2?' · roof +'+Math.round(r)+' m':''}${g<Math.min(wv||0,0)&&wv!=null?`<br>tide ${wv>=0?'+':''}${wv.toFixed(2)} m on mean sea level`:''}${quakeAt(...hit)}${roadAt(...hit)||trafAt(...hit)}${bikeAt(...hit)}`;
+      rl.innerHTML=`${la.toFixed(4)}° N · ${(-lo).toFixed(4)}° W<br>${g<Math.min(wv||0,0)?'depth '+Math.round(-g)+' m':'elev '+Math.round(g)+' m'}${r>2?' · roof +'+Math.round(r)+' m':''}${g<Math.min(wv||0,0)&&wv!=null?`<br>tide ${wv>=0?'+':''}${wv.toFixed(2)} m on mean sea level`:''}${quakeAt(...hit)}${roadAt(...hit)||trafAt(...hit)}${bikeAt(...hit,PV)}`;
       ring.style.opacity=1;ring.style.transform=`translate(${ms.sx}px,${ms.sy}px)`}else ring.style.opacity=0;
   }else{pres+=(0-pres)*.08;ring.style.opacity=0}
   // draw
@@ -1875,7 +1961,7 @@ function frame(now){
     gl.uniform3f(U.sunD,...sunD);gl.uniform4f(U.lt,sky.day,sky.night,sky.warm,sky.k);gl.uniform4f(U.wx,SW.pc,SW.wu,SW.wv,rain);gl.uniform3f(U.dr,reduce?0:SW.dx,reduce?0:SW.dz,SW.k)};
   stepWater(now);
   gl.useProgram(B.p);gl.uniform1f(B.U.fe,HOL.mode);
-  gl.useProgram(T.p);setC(T.U);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,wtex);gl.activeTexture(gl.TEXTURE0);gl.uniform1i(T.U.wt,1);gl.uniform4f(T.U.rb,...RB);
+  gl.useProgram(T.p);setC(T.U);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,wtex);gl.activeTexture(gl.TEXTURE0);gl.uniform1i(T.U.wt,1);gl.uniform4f(T.U.rb,...RB);gl.uniform1i(T.U.ca,4);gl.uniform4f(T.U.cb,...CAN);
   {const sb=WA.sw.dir*Math.PI/180;gl.uniform4f(T.U.tw,GATE[0],GATE[1],reduce?0:curAt(Date.now()),WA.ax);gl.uniform4f(T.U.sw,-Math.sin(sb),Math.cos(sb),WA.sw.h,Math.max(4,WA.sw.t))}
   {const w=Math.min(SW.ws,14);gl.uniform4f(T.U.oc,Math.cos(SW.a),Math.sin(SW.a),Math.sqrt(.01+.0058*w)*SW.sea,0);gl.uniform1i(T.U.ow,2);   // rms slope: Cox & Munk
     // the small fast waves every other frame, the longer ones less often; from high up, where none can be made out, rarely
@@ -1904,6 +1990,7 @@ function frame(now){
     gl.uniform1f(B.U.rig,0);gl.uniform1f(B.U.coral,2);gl.drawElements(gl.TRIANGLES,bCrown,gl.UNSIGNED_INT,bCrownOff*4);
     gl.uniform1f(B.U.coral,3);gl.drawElements(gl.TRIANGLES,bSutro,gl.UNSIGNED_INT,bSutroOff*4);
     gl.uniform1f(B.U.coral,4);gl.drawElements(gl.TRIANGLES,bLk,gl.UNSIGNED_INT,bLkOff*4)}
+  drawTrees(t,eye,setC,offScreen);
   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
   gl.useProgram(LN.p);setC(LN.U);gl.bindVertexArray(lVao);gl.uniform1f(LN.U.lift,0);gl.uniform1f(LN.U.ef,1);
   gl.uniform3f(LN.U.col,.95+.05*Nn,.99-.24*Nn,.98-.54*Nn);gl.uniform1f(LN.U.am,1+.9*Nn);if(!stVao)gl.drawArrays(gl.LINES,0,roadCount);
@@ -2036,6 +2123,6 @@ await buildCity();outlineEC();
 if(PREVIEW)regionReady.then(()=>preview(FORCE||''));
 buildRegion().catch(e=>console.error(e)).finally(()=>regionDone());
 // the weather waits for the last of the land, buildings and streets, so nothing pops up through a cloud that is fading in
-Promise.all([regionReady.then(buildRegionBld).catch(e=>console.error(e)),regionReady.then(buildStreets).then(buildTransit).catch(e=>console.error(e))]).then(()=>{wxGo=performance.now()/1000+.3});
+Promise.all([regionReady.then(buildRegionBld).catch(e=>console.error(e)),regionReady.then(buildStreets).then(buildTransit).catch(e=>console.error(e)),regionReady.then(buildCanopy).catch(e=>console.error(e))]).then(()=>{wxGo=performance.now()/1000+.3});
 loadEl.style.opacity=0;setTimeout(()=>loadEl.remove(),700);
 }

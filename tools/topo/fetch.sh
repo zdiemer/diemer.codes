@@ -46,3 +46,8 @@ done; done
 # piers, and today's buildings along the city's shore: what really stands over the water (overwater.py)
 overpass piers.json '[out:json][timeout:70];(way["man_made"="pier"](37.70,-122.53,37.84,-122.35);relation["man_made"="pier"](37.70,-122.53,37.84,-122.35););out geom;'
 overpass shorebld.json '[out:json][timeout:70];way["natural"="coastline"](37.70,-122.52,37.84,-122.35)->.c;(way(around.c:380)["building"](37.70,-122.52,37.84,-122.35);relation(around.c:380)["building"](37.70,-122.52,37.84,-122.35););out geom;'
+# trees (trees.py): canopy heights, a metre to the pixel, and San Francisco's own list of street trees
+mkdir -p chm && for q in 023010203 023010212 023010221 023010230; do
+  [ -s chm/$q.tif ] || curl -sf -o chm/$q.tif "https://dataforgood-fb-data.s3.amazonaws.com/forests/v1/alsgedi_global_v6_float/chm/$q.tif"
+done
+curl -sLg -o street.csv 'https://data.sfgov.org/resource/tkzw-k3nq.csv?$select=species,latitude,longitude,mapdbh,planttype,siteinfo&$limit=300000'

@@ -49,6 +49,8 @@ RUN set -eux; \
     test "$(stat -c %s dist/topo/region.json)" -gt 900000; \
     test "$(stat -c %s dist/topo/region-bld.gz)" -gt 1500000; \
     grep -qr "boats.json" dist/_astro/; \
+    test "$(stat -c %s dist/topo/canopy.gz)" -gt 100000; \
+    test "$(ls dist/topo/trees | wc -l)" -gt 300; \
     test "$(stat -c %s dist/topo/transit.json)" -gt 50000; \
     test "$(stat -c %s dist/topo/streets.gz)" -gt 1000000; \
     test -s dist/topo/routes/index.json; \

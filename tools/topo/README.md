@@ -19,6 +19,7 @@ and fast. Regenerate it only when the sources change.
 | What stands over the water in the city: piers, and which surveyed footprints are gone (added to `islands.json` by `overwater.py`) | © OpenStreetMap contributors via Overpass |
 | Landmark panels (`wiki.json`, `wiki/`, `wiki.py`) | Wikipedia, CC BY-SA 4.0; photos from Wikimedia Commons, each with its own licence |
 | Oakland's port cranes, Pier 39's deck and docks, the Dumbarton, Carquinez and Benicia bridge lines (added to `islands.json` by `extras.py`) | © OpenStreetMap contributors via Overpass |
+| Trees: how wooded each 50 m is (`canopy.gz`), and the trees themselves in 4 km tiles fetched as the camera nears them (`trees/`, `trees.py`) | [Canopy height map](https://registry.opendata.aws/dataforgood-fb-forests/), Meta and World Resources Institute, CC BY 4.0, imagery © 2016 Maxar; the city's own from DataSF's [Street Tree List](https://data.sfgov.org/d/tkzw-k3nq) |
 | Live ships (not stored; nginx proxies `/boats.json`) | [Open Waters AIS](https://openwaters.io/ais/), with AISHub: credit on the map, no passing on of the raw data. AIS-catcher's `ships.json` works in its place |
 | Flight routes by callsign, one file per airline, Americas + Pacific rim (`routes/`, `routes.py`) | [Virtual Radar Server standing data](https://github.com/vradarserver/standing-data) (CC0, crowd-sourced) |
 | Live aircraft (not stored; nginx proxies `/flights.json`) | [adsb.fi](https://adsb.fi) open data, personal non-commercial use |
@@ -41,6 +42,8 @@ python3 <repo>/tools/topo/overwater.py . <repo>/public/topo                   # 
 # beyond the city (the queries are in fetch.sh): DuckDB reads Overture's files straight from S3, about a minute
 uv run --with duckdb python <repo>/tools/topo/overture.py ov.db
 uv run --with duckdb,shapely,numpy,scipy,pillow python <repo>/tools/topo/region.py tiles11 ov.db coastR.json waterR.json aeroR.json <repo>/public/topo/region.json <repo>/public/topo/region-bld.gz
+# trees: 1.2 GB of canopy heights in, about ten minutes on four cores; after sfdata.json, region.json and region-bld.gz, whose buildings it keeps clear of
+uv run --no-project --with rasterio,numpy,shapely <repo>/tools/topo/trees.py . <repo>/public/topo
 # transit routes: relation[type=route][route~"^(bus|trolleybus|light_rail|tram|train|ferry)$"](37.22,-122.80,38.14,-121.72);out geom;
 ./venv/bin/python <repo>/tools/topo/busroutes.py routes.json <repo>/public/topo/lines.json
 ./venv/bin/python <repo>/tools/topo/og.py <repo>/public/topo/sfdata.json <repo>/public/og.png Sora.ttf
