@@ -698,7 +698,7 @@ function enterExplore(){if(free||!camS)return;free={tx:camS.tx,tz:camS.tz,ty:cam
   const el=document.documentElement;if(el.requestFullscreen&&!document.fullscreenElement)el.requestFullscreen({navigationUI:'hide'}).catch(()=>{})}
 function exitExplore(){if(!free)return;unfollow();free=null;PTR.clear();document.body.classList.remove('explore');dispatchEvent(new Event('scroll'));xBtn.setAttribute('aria-pressed','false');xLbl.textContent='Explore the map';
   if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}
-if(import.meta.env.DEV)window.__topo={traffic:v=>{trHide=!v},get slow(){return trK.length},get carF(){return CARS.filter(c=>c.f<1).length},chxz:CH0,bikes:v=>{bkHide=!v},get BIKES(){return BIKES},WX,land,rb:()=>[rbN,rbT.length,!!stVao],goto:o=>{if(!free)enterExplore();Object.assign(free,o);Object.assign(camS,o)},live:v=>live=v,tod:v=>{TEL.fill(v)},get TV(){return TV},get FL(){return FL},get SHIPS(){return SHIPS},follow:f=>follow(f),get cam(){return{...camS}},get QK(){return QK},get ECB(){return ECB},folPos:()=>folPos()};   // dev only: put the camera somewhere for a screenshot
+if(import.meta.env.DEV)window.__topo={get ROADS(){return ROADS},traffic:v=>{trHide=!v},get slow(){return trK.length},get carF(){return CARS.filter(c=>c.f<1).length},chxz:CH0,bikes:v=>{bkHide=!v},get BIKES(){return BIKES},WX,land,rb:()=>[rbN,rbT.length,!!stVao],goto:o=>{if(!free)enterExplore();Object.assign(free,o);Object.assign(camS,o)},live:v=>live=v,tod:v=>{TEL.fill(v)},get TV(){return TV},get FL(){return FL},get SHIPS(){return SHIPS},follow:f=>follow(f),get cam(){return{...camS}},get QK(){return QK},get ECB(){return ECB},folPos:()=>folPos()};   // dev only: put the camera somewhere for a screenshot
 if(xBtn){xBtn.hidden=false;xBtn.onclick=()=>free?exitExplore():enterExplore()}
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&free)exitExplore()});
 addEventListener('keydown',e=>{if(!free)return;const k=e.key,st=e.shiftKey?240:90;
@@ -849,6 +849,13 @@ function drawTraffic(Nn,setC){if(trHide||!trK.length)return;
   trQ.forEach(([s,n,l],i)=>{gl.uniform3f(LN.U.col,...(i?[1,.47,.1]:[1,.13,.16]));if(n)gl.drawArrays(gl.TRIANGLES,s,n);if(l)gl.drawArrays(gl.LINES,s+n,l)})}
 const trafAt=(x,z)=>{if(!TRF)return'';let b=null,bd=Math.max(28,camS.d*.01);for(const g of TRF)if(g.v)g.w.forEach((q,j)=>{for(let i=0;i+1<g.v[j].length;i++){if(!g.v[j][i])continue;const k=i*3,dx=q[k+3]-q[k],dz=q[k+4]-q[k+1],u=Math.max(0,Math.min(1,((x-q[k])*dx+(z-q[k+1])*dz)/(dx*dx+dz*dz||1))),d=Math.hypot(q[k]+dx*u-x,q[k+1]+dz*u-z);if(d<bd){bd=d;b=[g,g.v[j][i]]}}});
   if(!b)return'';const[g,v]=b,[h,m]=TRt.split(':').map(Number);return`<br>${g.f==='101'?'US 101':['80','280','380','580','680','780','880','980','238'].includes(g.f)?'I-'+g.f:'CA '+g.f} ${{N:'north',S:'south',E:'east',W:'west'}[g.d]} · <b>${Math.round(v)}</b> mph<br><small>measured at ${h%12||12}:${String(m).padStart(2,'0')} ${h<12?'AM':'PM'}</small>`};
+// trouble on the highways: a coral dot that pulses is an incident, a steady amber one a closure (roads.mjs). While exploring only
+let ROADS=[];const roadsOn=()=>!!free&&camS.d<45000&&ROADS.length;
+async function pollRoads(){if(document.hidden||!free)return;try{const r=await fetch('/roads.json');if(!r.ok)return;const d=await r.json();
+    ROADS=Date.now()/1000-d.at>2400?[]:[...d.c.map(q=>[0,q]),...d.i.map(q=>[1,q])].map(([now,[la,lo,what,road,more]])=>{const[x,z]=toXZ(la,lo),dk=deckAt(x,z);return{x,z,now,what,road,more,y:dk,g:land(x,z)}})}catch(e){}}
+function stepRoads(t,put,Nn,room){if(!roadsOn()||room()<ROADS.length*2)return;const f=Math.min(1,(45000-camS.d)/15000);
+  ROADS.forEach((q,i)=>{const y=q.y!=null?(q.y+6)/EX:q.g+7/EX;if(q.now){const u=reduce?.35:(t*.55+i*.37)%1;put(q.x,y,q.z,11+15*u,1,.25,.16,.5*(1-u)*f);put(q.x,y,q.z,9.5,1,.3,.2,.95*f)}else put(q.x,y,q.z,8,1,.7,.12,.85*f)})}
+const roadAt=(x,z)=>{if(!roadsOn())return'';let b=null,bd=Math.max(20,camS.d*.016);for(const q of ROADS){const d=Math.hypot(q.x-x,q.z-z)-(q.now?1:0);if(d<bd){b=q;bd=d}}return b?`<br><b>${esc(b.what)}</b> · ${esc(b.road)}<br><small>${b.now?'reported '+esc(b.more):esc(b.more)}</small>`:''};
 function drawEvents(t,Nn,setC){const ec=HOL.xmas&&ecN&&Nn>.05;if(!ec&&!qkN)return;
   gl.useProgram(LN.p);setC(LN.U);gl.uniform1f(LN.U.lift,0);gl.uniform1f(LN.U.ef,1);gl.uniform1f(LN.U.fd,0);gl.uniform1f(LN.U.bl,0);
   if(ec){if(Math.abs(EX-ecEX)>.002)outlineEC();gl.bindVertexArray(ecVao);gl.uniform3f(LN.U.col,1,.86,.58);gl.uniform1f(LN.U.am,Nn);gl.drawArrays(gl.LINES,0,ecN)}
@@ -879,7 +886,7 @@ async function pollGame(){let wait=18e5;if(!document.hidden){const g=await fetch
 async function pollCity(){if(document.hidden)return;const[al,air]=await Promise.all([fetchAlerts(),fetchAir()]);
   const a=document.getElementById('alert');if(a&&al){a.hidden=!al.length;a.textContent=al[0]||'';a.title=al.length>1?'Also: '+al.slice(1).join(', '):'Forecast and details at weather.gov'}
   if(air){WX.sk=sm(90,260,air.aqi);const e=document.getElementById('aqi');if(e)e.textContent=air.label}}
-regionReady.then(()=>{setTimeout(pollTraffic,coarse?6000:2500);setInterval(pollTraffic,300000);setInterval(pollBikes,2000);pollQuakes();setInterval(pollQuakes,120000);pollGame();pollCity();setInterval(pollCity,300000)});
+regionReady.then(()=>{setTimeout(pollTraffic,coarse?6000:2500);setInterval(pollTraffic,300000);let rdAt=0;setInterval(()=>{if(free&&!document.hidden&&Date.now()-rdAt>300000){rdAt=Date.now();pollRoads()}},2000);setInterval(pollBikes,2000);pollQuakes();setInterval(pollQuakes,120000);pollGame();pollCity();setInterval(pollCity,300000)});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){pollQuakes();pollCity()}});
 // ---------- buildings ----------
 // ---------- the rest of the Bay Area: terrain, main roads, buildings 8 m and up ----------
@@ -1751,7 +1758,7 @@ function frame(now){
       ring.style.opacity=1;ring.style.transform=`translate(${hp.sx}px,${hp.sy}px)`}
     else if(found&&!coarse){const[la,lo]=toLL(...hit),g=elevA(...hit),r=roofA(...hit)-Math.max(0,g);
       const wv=waterAt(...hit);
-      rl.innerHTML=`${la.toFixed(4)}° N · ${(-lo).toFixed(4)}° W<br>${g<Math.min(wv||0,0)?'depth '+Math.round(-g)+' m':'elev '+Math.round(g)+' m'}${r>2?' · roof +'+Math.round(r)+' m':''}${g<Math.min(wv||0,0)&&wv!=null?`<br>tide ${wv>=0?'+':''}${wv.toFixed(2)} m on mean sea level`:''}${quakeAt(...hit)}${trafAt(...hit)}${bikeAt(...hit)}`;
+      rl.innerHTML=`${la.toFixed(4)}° N · ${(-lo).toFixed(4)}° W<br>${g<Math.min(wv||0,0)?'depth '+Math.round(-g)+' m':'elev '+Math.round(g)+' m'}${r>2?' · roof +'+Math.round(r)+' m':''}${g<Math.min(wv||0,0)&&wv!=null?`<br>tide ${wv>=0?'+':''}${wv.toFixed(2)} m on mean sea level`:''}${quakeAt(...hit)}${roadAt(...hit)||trafAt(...hit)}${bikeAt(...hit)}`;
       ring.style.opacity=1;ring.style.transform=`translate(${ms.sx}px,${ms.sy}px)`}else ring.style.opacity=0;
   }else{pres+=(0-pres)*.08;ring.style.opacity=0}
   // draw
@@ -1815,7 +1822,7 @@ function frame(now){
     for(let k=0;k<WK;k++){const a=lanePos(bt.l,bt.s-bt.d*k*22),b=lanePos(bt.l,bt.s-bt.d*(k+1)*22),al=.55*(1-k/WK);wArr.set([a[0],1,a[2],al,b[0],1,b[2],al*.8],wq);wq+=8}}
   for(const L of AVL){const bl=(t*.75+L.i*.37)%1<.5?1:.15;put(L.x,L.g+L.h/EX,L.z,3.4,1,.16,.1,(.25+.75*Nn)*bl*(reduce?1:1))}
   for(const L of LH){const ph=(t/5)%1,fl=reduce?1:Math.exp(-Math.pow((ph-.1)/.035,2));put(L.x,L.g+L.h/EX,L.z,3+6*fl,1,.96,.85,(.3+.7*Nn)*(.2+.8*fl))}
-  const flq=stepFlights(t,dt,put,Nn,eye);stepEvents(t,put,Nn,eye,()=>NP-q);stepScenes(t,put,Nn,eye,()=>NP-q);stepTransit(t,dt,eye,PV,W,Hh);stepBoats(t,dt,eye,PV,W,Hh);stepTaco(eye);
+  const flq=stepFlights(t,dt,put,Nn,eye);stepEvents(t,put,Nn,eye,()=>NP-q);stepScenes(t,put,Nn,eye,()=>NP-q);stepRoads(t,put,Nn,()=>NP-q);stepTransit(t,dt,eye,PV,W,Hh);stepBoats(t,dt,eye,PV,W,Hh);stepTaco(eye);
   wq=boatWakes(ferryWakes(wq));
   if(tvN){gl.depthMask(true);gl.useProgram(VH.p);setC(VH.U);gl.bindVertexArray(vhVao);gl.bindBuffer(gl.ARRAY_BUFFER,vhBuf);
     for(let m=0;m<VI.length;m++)if(VN[m]){gl.bufferSubData(gl.ARRAY_BUFFER,0,VI[m],0,VN[m]*16);gl.drawArraysInstanced(gl.TRIANGLES,VMOD.R[m][0],VMOD.R[m][1],VN[m])}

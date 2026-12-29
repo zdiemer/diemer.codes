@@ -29,8 +29,8 @@ while :; do
   if [ $((n % (900 / EVERY))) -eq 0 ]; then node updated.mjs "$SITE/data/updated.json" /run/deploy-key/github-token || { log 'no update times this round'; n=$((900 / EVERY - 10)); }; fi   # refused: again in five minutes
   # bike share docks: every two minutes
   if [ $((n % (120 / EVERY))) -eq 0 ]; then node bikes.mjs "$SITE/data/bikes.json" || true; fi
-  # freeway speeds: Caltrans has a new five minutes every five minutes
-  if [ $((n % (300 / EVERY))) -eq 0 ]; then node traffic.mjs "$SITE/data/traffic.json" || true; fi
+  # freeway speeds, incidents and closures: Caltrans has a new five minutes every five minutes
+  if [ $((n % (300 / EVERY))) -eq 0 ]; then node traffic.mjs "$SITE/data/traffic.json" || true; node roads.mjs "$SITE/data/roads.json" || true; fi
   n=$((n + 1))
   sha=$(git ls-remote "$REPO" refs/heads/main 2>/tmp/ls.err | cut -f1)
   if [ -z "$sha" ]; then log "cannot reach the posts repo: $(tail -n1 /tmp/ls.err)"
