@@ -93,16 +93,29 @@ p.lede { color: var(--ink); font-size: 18px; }
 }
 .coord { font: 500 12px/1.4 var(--mono); color: var(--dim); margin: 0 0 16px 26px; }
 
-/* inner pages: contour rings stand in for the map */
+/* inner pages: contour rings stand in for the map. Two sets, fixed behind the text, that scripts/rings.js slides against each other */
 .sheet {
   min-height: 100svh;
-  background:
-    repeating-radial-gradient(circle at 88% -12%, transparent 0 26px, rgba(242, 251, 250, 0.055) 26px 27px),
-    repeating-radial-gradient(circle at -20% 120%, transparent 0 34px, rgba(242, 251, 250, 0.04) 34px 35px),
-    var(--bg);
+  isolation: isolate;
+  clip-path: inset(0);   /* keeps the fixed rings off the footer */
+  background: var(--bg);
   padding-top: 120px;
   padding-bottom: 80px;
 }
+.sheet::before, .sheet::after { content: ''; position: fixed; z-index: -1; inset: -200px; pointer-events: none; will-change: transform; }
+.sheet::before {
+  background: repeating-radial-gradient(circle at 88% -12%, transparent 0 26px, rgba(242, 251, 250, 0.055) 26px 27px);
+  transform: translate3d(var(--ax, 0px), var(--ay, 0px), 0);
+}
+.sheet::after {
+  background: repeating-radial-gradient(circle at -20% 120%, transparent 0 34px, rgba(242, 251, 250, 0.04) 34px 35px);
+  transform: translate3d(var(--bx, 0px), var(--by, 0px), 0);
+}
+.ripple {
+  position: fixed; z-index: -1; width: 640px; height: 640px; margin: -320px 0 0 -320px; pointer-events: none;
+  background: radial-gradient(circle closest-side, transparent 0 calc(100% - 62px), rgba(242, 251, 250, 0.12) calc(100% - 61px) calc(100% - 60px), transparent calc(100% - 59px) calc(100% - 32px), rgba(242, 251, 250, 0.2) calc(100% - 31px) calc(100% - 30px), transparent calc(100% - 29px) calc(100% - 3px), rgba(242, 251, 250, 0.3) calc(100% - 2px) calc(100% - 1px), transparent 100%);
+}
+@media print { .sheet { clip-path: none; } .sheet::before, .sheet::after { display: none; } }
 
 /* a project row, on the home page and on /projects */
 .pj { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 0 12px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 14px; line-height: 1.35; color: var(--dim); }
